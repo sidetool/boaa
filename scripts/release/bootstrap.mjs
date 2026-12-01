@@ -13,7 +13,7 @@ export async function bootstrapRuntimeSecrets(directory, uid = 1000, gid = 1000)
     await mkdir(vertex, { mode: 0o700 });
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
-    if (!(await lstat(vertex)).isDirectory()) throw new Error('runtime_secrets_directory_invalid');
+    if (!(await lstat(vertex)).isDirectory()) throw new Error('runtime_secrets_directory_invalid', { cause: error });
   }
   const stat = await lstat(file).catch((error) => {
     if (error.code === 'ENOENT') return null;
