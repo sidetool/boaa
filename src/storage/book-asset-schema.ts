@@ -7,12 +7,12 @@ export const BOOK_ASSET_STORES = {
 
 export type StoredBookAsset = BookAssetMetadata;
 
-export interface StoredBookAssetBlob {
+export interface StoredBookAssetBlob<T extends Blob | ArrayBuffer = Blob | ArrayBuffer> {
   id: string;
   contentHash: string;
   contentType: string;
   byteLength: number;
-  blob: Blob;
+  blob: T;
   createdAt: string;
 }
 

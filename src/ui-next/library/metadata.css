@@ -602,6 +602,14 @@
   color: var(--un-text);
 }
 
+.un-meta-shelves button.is-failed {
+  box-shadow: inset 0 0 0 1px var(--un-danger);
+}
+
+.un-meta-shelves button.is-failed svg {
+  color: var(--un-danger);
+}
+
 .un-meta-shelf-dot {
   width: 9px;
   height: 9px;

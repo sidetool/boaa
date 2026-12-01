@@ -194,6 +194,7 @@ export function PaginatedReaderViewport(
     debounceMs: 250,
     onLocationCommitted: (nextLocation, nextBookProgress, updatedAt) =>
       screenHandle.getActions().locationCommitted(nextLocation, nextBookProgress, updatedAt),
+    onSupersededChapterRead: screenHandle.getActions().chapterRead,
     onPersistenceFailed: (error) => screenHandle.getActions().locationPersistenceFailed(error),
   });
   const getParagraphAtIndex = useCallback(

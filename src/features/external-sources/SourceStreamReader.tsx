@@ -18,7 +18,7 @@ import { SourceStreamBuffer } from '../../external-sources/source-stream-buffer'
 import { useSourceReadingPreferences } from './use-source-reading-preferences';
 import { readSourceStreamPosition, saveSourceStreamPosition } from '../../external-sources/source-stream-history';
 import { sourceStreamDocument } from './source-stream-document';
-import { stableId } from '../../domain/hash';
+import { legacySourceIdentity } from '../../domain/legacy-source-identity';
 
 function ComicStreamReader({
   title,
@@ -112,7 +112,7 @@ function ComicStreamReader({
     () =>
       opened
         ? sourceStreamDocument(
-            stableId('source_stream', opened.key),
+            legacySourceIdentity.comicStream(opened.key),
             opened.title,
             opened.session,
             () => setLoaded(opened),
@@ -377,6 +377,8 @@ export interface SourceStreamEpisode {
 }
 
 export type SourceStreamReaderProps = {
+  /** Keep navigation available until the catalog confirms the edge for this episode. */
+  canNavigateFrom?(remoteId: string, direction: -1 | 1): boolean;
   neighbor?(remoteId: string, direction: -1 | 1, signal: AbortSignal): Promise<SourceStreamEpisode | undefined>;
   /** Work identity, distinct from title (the current episode). Also used for locally cached streams. */
   workTitle?: string;

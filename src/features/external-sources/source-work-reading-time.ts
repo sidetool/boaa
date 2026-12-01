@@ -1,5 +1,5 @@
 import { createAccountReaderDb } from '../../storage/reader-database';
-import { stableId } from '../../domain/hash';
+import { legacySourceIdentity } from '../../domain/legacy-source-identity';
 import { externalItemKeyId, type ExternalItemKey } from '../../external-sources/contracts';
 import { IndexedDbReaderPersonalizationRepository } from '../../repositories/indexeddb-reader-personalization-repository';
 
@@ -10,7 +10,7 @@ const sessionsForScope = (scope?: string) =>
     : localSessions;
 export const pending = new Map<string, Promise<void>>();
 export function sourceWorkSessionId(scope: string | undefined, work: ExternalItemKey): string {
-  return stableId('source_sessions', JSON.stringify([scope ?? 'local', externalItemKeyId(work)]));
+  return legacySourceIdentity.readingSessions(scope, externalItemKeyId(work));
 }
 export async function sourceWorkReadingSeconds(id: string, scope?: string): Promise<number> {
   await pending.get(id);

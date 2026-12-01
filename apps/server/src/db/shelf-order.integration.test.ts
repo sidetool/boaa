@@ -38,6 +38,9 @@ test('remote reorder repairs ties atomically, fences revisions and isolates owne
     );
     const config = { defaultUserId: 'owner' } as ServerConfig;
     const app = Fastify();
+    app.addHook('onRequest', async (request) => {
+      request.principal = { userId: 'owner', role: 'member', authMethod: 'session' };
+    });
     await registerLibraryManagementRoutes(app, pool, config);
     const fetch = vi.fn(async (url: string, init?: RequestInit) => {
       const headers: Record<string, string> = {};
@@ -119,29 +122,33 @@ test('remote reorder repairs ties atomically, fences revisions and isolates owne
       await app.close();
     }
   });
-});
+}, 30_000);
 
-test.each(['b', 'a'])('rolls back all ranks, revisions and events when updating %s fails', async (failedId) => {
-  await withPostgresSchema(harness, 'shelf_rollback', async (pool) => {
-    await migrateDatabase(pool);
-    await pool.query("insert into users (id, email, display_name) values ('owner', 'owner@example.test', 'Owner')");
-    await pool.query(
-      "insert into shelves (id, user_id, name, sort_order, revision) values ('a', 'owner', 'A', 0, 1), ('b', 'owner', 'B', 1, 1)",
-    );
-    await pool.query(
-      `create function reject_shelf_write() returns trigger language plpgsql as $$ begin if NEW.id = '${failedId}' then raise exception 'injected shelf failure'; end if; return NEW; end $$`,
-    );
-    await pool.query(
-      'create trigger fail_shelf before update on shelves for each row execute function reject_shelf_write()',
-    );
-    const before = (await pool.query('select * from shelves order by id')).rows;
-    await expect(
-      reorderHostedShelves(pool, { defaultUserId: 'owner' } as ServerConfig, [
-        { id: 'b', expectedRevision: 1 },
-        { id: 'a', expectedRevision: 1 },
-      ]),
-    ).rejects.toThrow('injected shelf failure');
-    expect((await pool.query('select * from shelves order by id')).rows).toEqual(before);
-    expect((await pool.query('select * from sync_events')).rows).toEqual([]);
-  });
-});
+test.each(['b', 'a'])(
+  'rolls back all ranks, revisions and events when updating %s fails',
+  async (failedId) => {
+    await withPostgresSchema(harness, 'shelf_rollback', async (pool) => {
+      await migrateDatabase(pool);
+      await pool.query("insert into users (id, email, display_name) values ('owner', 'owner@example.test', 'Owner')");
+      await pool.query(
+        "insert into shelves (id, user_id, name, sort_order, revision) values ('a', 'owner', 'A', 0, 1), ('b', 'owner', 'B', 1, 1)",
+      );
+      await pool.query(
+        `create function reject_shelf_write() returns trigger language plpgsql as $$ begin if NEW.id = '${failedId}' then raise exception 'injected shelf failure'; end if; return NEW; end $$`,
+      );
+      await pool.query(
+        'create trigger fail_shelf before update on shelves for each row execute function reject_shelf_write()',
+      );
+      const before = (await pool.query('select * from shelves order by id')).rows;
+      await expect(
+        reorderHostedShelves(pool, { defaultUserId: 'owner' } as ServerConfig, [
+          { id: 'b', expectedRevision: 1 },
+          { id: 'a', expectedRevision: 1 },
+        ]),
+      ).rejects.toThrow('injected shelf failure');
+      expect((await pool.query('select * from shelves order by id')).rows).toEqual(before);
+      expect((await pool.query('select * from sync_events')).rows).toEqual([]);
+    });
+  },
+  30_000,
+);

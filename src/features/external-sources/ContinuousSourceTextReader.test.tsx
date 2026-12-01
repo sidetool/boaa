@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReaderScreen from '../reader/ReaderScreen';
+import { MissingCatalogChapterError, missingCatalogChapterMessage } from '../reader/missing-catalog-chapter';
 import { defaultSettings } from '../../repositories/reader-defaults';
 import { sourceTextDocument } from './source-text-document';
 import { ContinuousSourceTextReader } from './ContinuousSourceTextReader';
@@ -23,6 +24,7 @@ const model = () => vi.mocked(ReaderScreen).mock.lastCall![0].model;
 
 async function harness(
   neighbor: (id: string, direction: -1 | 1, signal: AbortSignal) => Promise<SourceStreamEpisode | undefined>,
+  canNavigateFrom?: (id: string, direction: -1 | 1) => boolean,
 ) {
   const initial = await sourceTextDocument({
     text: '합성 첫 문단입니다.\n\n두 번째 문단입니다.',
@@ -34,6 +36,7 @@ async function harness(
     fromStart: true,
   });
   const save = vi.fn(async () => undefined);
+  const close = vi.fn();
   const open = vi.fn(async () => ({ text: '합성 다음 화입니다.\n\n다음 문단입니다.' }));
   let renderer!: ReactTestRenderer;
   await act(async () => {
@@ -45,8 +48,9 @@ async function harness(
         profileKey="synthetic-work"
         port={{ kind: 'text', open }}
         onSave={save}
-        onClose={vi.fn()}
+        onClose={close}
         neighbor={neighbor}
+        canNavigateFrom={canNavigateFrom}
         initial={initial}
         textReader={{
           settings: defaultSettings,
@@ -68,10 +72,60 @@ async function harness(
     );
   });
   renderers.push(renderer);
-  return { initial, renderer, open, save };
+  return { initial, renderer, open, save, close };
 }
 
 describe('continuous streaming text ownership', () => {
+  it.each([true, false])('offers the list only for a confirmed missing episode (confirmed=%s)', async (confirmed) => {
+    const failure = confirmed ? new MissingCatalogChapterError() : new Error(missingCatalogChapterMessage);
+    const neighbor = vi.fn().mockRejectedValue(failure);
+    const { initial, close } = await harness(neighbor);
+    const handle = vi.mocked(ReaderScreen).mock.lastCall![0].screenHandle;
+    const target = model().chapters.find((chapter) => chapter.index === initial.chapter.index + 1)!;
+    await act(async () => handle.getActions().openChapter(target));
+    expect(model().chapter.id).toBe(initial.chapter.id);
+    if (confirmed) {
+      model().navigation!.openListOnError!();
+      expect(close).toHaveBeenCalledOnce();
+      expect(neighbor).toHaveBeenCalledOnce();
+    } else {
+      expect(model().navigation!.openListOnError).toBeUndefined();
+      await act(async () => model().navigation!.retry());
+      expect(neighbor).toHaveBeenCalledTimes(2);
+      expect(close).not.toHaveBeenCalled();
+    }
+  });
+  it('offers adjacent chapters through relative index zero and stops at either known catalog edge', async () => {
+    const ids = ['first', 'before', 'one', 'last'];
+    const lookup = vi.fn(async (id: string, direction: -1 | 1) => {
+      const target = ids[ids.indexOf(id) + direction];
+      return target ? { remoteId: target, title: target, historyKey: target, onSave: vi.fn() } : undefined;
+    });
+    await harness(lookup, (id, direction) => Boolean(ids[ids.indexOf(id) + direction]));
+    const handle = vi.mocked(ReaderScreen).mock.lastCall![0].screenHandle;
+    const adjacent = (offset: number) =>
+      model().chapters.find((entry) => entry.index === model().chapter.index + offset);
+    const move = async (offset: number) => {
+      await act(async () => handle.getActions().openChapter(adjacent(offset)!));
+    };
+    await move(-1);
+    expect(model().chapter.title).toBe('before');
+    await move(-1);
+    expect(model().chapter.index).toBe(0);
+    expect(model().chapter.title).toBe('first');
+    expect(adjacent(-1)).toBeUndefined();
+    expect(
+      await model().continuousSource!.neighbor(model().chapter.id, -1, new AbortController().signal),
+    ).toBeUndefined();
+    expect(lookup).not.toHaveBeenCalledWith('first', -1, expect.anything());
+    await move(1);
+    await move(1);
+    await move(1);
+    expect(model().chapter.title).toBe('last');
+    expect(adjacent(1)).toBeUndefined();
+    expect(adjacent(-1)).toBeDefined();
+  });
+
   it('shares one bounded page cache across a long work and routes saved positions to the correct episode', async () => {
     let number = 0;
     const onPosition = vi.fn(async () => undefined);

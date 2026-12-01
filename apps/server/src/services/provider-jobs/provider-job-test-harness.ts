@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import type { ServerConfig } from '../../config.js';
 
 export function testConfig(): ServerConfig {
@@ -34,4 +35,16 @@ export function capturedSyncEvent(params?: unknown[]): Record<string, unknown> {
     revision: JSON.parse(String(params?.[6])),
     created_at: params?.[7],
   };
+}
+
+/** A fixture job belongs to an active account. Let each scenario handle the claim and subsequent writes. */
+export function mockProviderJobQuery(
+  job: Record<string, unknown>,
+  handle: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[]; rowCount?: number }>,
+) {
+  return vi.fn(async (sql: string, params?: unknown[]) => {
+    if (sql.includes('select j.user_id from provider_jobs j where j.id=$1'))
+      return { rows: params?.[0] === job.id ? [{ user_id: job.user_id }] : [] };
+    return handle(sql, params);
+  });
 }

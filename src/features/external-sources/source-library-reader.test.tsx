@@ -235,6 +235,10 @@ it('does not import again if a different batch saves the queued episode', async 
 
 it('consumes the prepared metadata snapshot without any foreground catalogue requests', async () => {
   const h = setup(true);
+  const readBaseline = { session: 1, novelId: h.novel.id, chapters: [testChapter(1)] };
+  const capture = vi.fn(() => readBaseline);
+  Object.assign(h.options, { captureChapterReadBaseline: capture });
+  act(h.rerender);
   await act(async () => {
     await h.current.prefetch(item);
   });
@@ -248,6 +252,8 @@ it('consumes the prepared metadata snapshot without any foreground catalogue req
   expect(h.options.listChapters).not.toHaveBeenCalled();
   expect(h.options.state.listLinks).not.toHaveBeenCalled();
   expect(h.options.openNovel).toHaveBeenCalledOnce();
+  expect(capture).toHaveBeenCalledWith(h.novel.id);
+  expect(h.options.openNovel).toHaveBeenCalledWith(h.novel, expect.objectContaining({ readBaseline }));
 });
 it('revalidates prepared metadata after a library mutation', async () => {
   const h = setup(true);
@@ -264,6 +270,53 @@ it('revalidates prepared metadata after a library mutation', async () => {
   });
   expect(h.options.getNovel).toHaveBeenCalledOnce();
 });
+
+it.each([true, false])(
+  'reopens the same book with a fresh list after a stale prefetch (in flight=%s)',
+  async (inFlight) => {
+    const h = setup(true);
+    let session = 1;
+    Object.assign(h.options, {
+      readingTarget: { novelId: h.novel.id, sectionId: 'current' },
+      captureChapterReadBaseline: () => ({ session, novelId: h.novel.id, chapters: [] }),
+    });
+    act(h.rerender);
+    let release!: () => void, started!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const querying = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const list = vi.mocked(h.options.listChapters);
+    list.mockImplementationOnce(async () => {
+      started();
+      await blocked;
+      return [testChapter(1, { documentSectionId: item.key.remoteId })];
+    });
+    let prefetch!: Promise<unknown>;
+    await act(async () => {
+      prefetch = h.current.prefetch(item);
+      await querying;
+      if (!inFlight) {
+        release();
+        await prefetch;
+      }
+    });
+    session += 1;
+    await act(async () => {
+      const opened = h.current.open(item);
+      release();
+      await prefetch;
+      expect(await opened).toBe(true);
+    });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(h.options.openNovel).toHaveBeenCalledWith(
+      h.novel,
+      expect.objectContaining({ readBaseline: expect.objectContaining({ session }) }),
+    );
+  },
+);
 
 it.each([true, false])(
   'never exposes sparse local navigation while the source catalogue is unavailable (loading=%s)',

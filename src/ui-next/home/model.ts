@@ -193,9 +193,7 @@ export function createUiNextHomeAdapter(props: LibraryScreenProps, input: HomeAd
       input.setConfig([...defaultHomeRows(), ...(input.config ?? config).filter((row) => row.kind === 'plugin')]),
     library,
     importFiles: actions.header.openImport,
-    addSamples: () => {
-      void actions.books.addSample();
-    },
+    addSamples: () => actions.books.addSample(),
     openDiscovery: input.navigation.openDiscovery,
   };
 }

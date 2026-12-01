@@ -221,11 +221,7 @@ function ReleaseRow({
     ? selectable
       ? () => actions.toggleSelection()
       : undefined
-    : actions.canRead
-      ? () => void actions.read?.run()
-      : actions.showStreamRead || controller.canStreamItem?.(item)
-        ? () => void actions.streamRead()
-        : undefined;
+    : actions.rowOpen && (() => void actions.rowOpen?.());
   return (
     <li
       className={cx(
@@ -616,7 +612,7 @@ function WorkHero({ model, props }: { model: Model; props: SourceHubScreenProps 
   );
   const primaryRead = model.primaryRead;
   const arriving = !seriesNovel && controller.loading && !model.contentItems.length && !controller.listError;
-  const canRead = Boolean(primaryRead || seriesNovel || controller.canResumeCurrentWork);
+  const canRead = Boolean(primaryRead || seriesNovel || model.canResumeSource);
   // Novels are read, comics and webtoons are watched; the verb follows the work, not the source.
   const verb =
     (primaryRead && isTextSourceItem(primaryRead.item)) ||
@@ -628,7 +624,7 @@ function WorkHero({ model, props }: { model: Model; props: SourceHubScreenProps 
     ? primaryRead.kind === 'continue'
       ? `${primaryRead.episodeNumber}화 이어 ${verb}`
       : `${primaryRead.episodeNumber}화 ${verb}`
-    : controller.canResumeCurrentWork
+    : model.canResumeSource
       ? `이어 ${verb}`
       : seriesNovel?.totalChapters === 0
         ? '다운로드한 회차 없음'
@@ -743,7 +739,7 @@ function WorkHero({ model, props }: { model: Model; props: SourceHubScreenProps 
                     ? primaryRead.busy
                     : controller.blockingBusy ||
                       controller.loading ||
-                      (!controller.canResumeCurrentWork && seriesNovel?.totalChapters === 0)
+                      (!model.canResumeSource && seriesNovel?.totalChapters === 0)
                 }
                 aria-busy={Boolean(primaryRead && controller.openingItemKey)}
                 onClick={primaryRead ? () => void primaryRead.run() : commands.continueReading}
@@ -755,10 +751,18 @@ function WorkHero({ model, props }: { model: Model; props: SourceHubScreenProps 
                 )}
                 <span className="un-detail-read-label">
                   {readLabel}
-                  {primaryRead?.kind === 'continue' &&
+                  {primaryRead?.waiting ? (
+                    <small>
+                      {primaryRead.waiting === 'downloading'
+                        ? '받는 중 · 끝나면 열 수 있어요'
+                        : '다른 회차를 받은 뒤 열 수 있어요'}
+                    </small>
+                  ) : (
+                    primaryRead?.kind === 'continue' &&
                     primaryRead.episodeTitle !== `${primaryRead.episodeNumber}화` && (
                       <small>{primaryRead.episodeTitle}</small>
-                    )}
+                    )
+                  )}
                 </span>
               </button>
             )}

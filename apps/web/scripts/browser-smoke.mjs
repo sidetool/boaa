@@ -49,6 +49,33 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 let browser;
 let activePage;
 const errors = [];
+
+async function openLibrary(page) {
+  await page.getByRole('button', { name: '서재', exact: true }).click();
+}
+
+async function openManagement(page, label) {
+  await openLibrary(page);
+  await page.getByRole('button', { name: '정렬과 관리', exact: true }).click();
+  await page.getByRole('dialog', { name: '정렬과 관리' }).getByRole('button', { name: label, exact: true }).click();
+}
+
+async function openFilePicker(page) {
+  await openLibrary(page);
+  await page.getByRole('button', { name: '가져오기', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: '서재에 추가' })
+    .getByRole('button', { name: /^파일 가져오기/ })
+    .click();
+  return page.getByRole('dialog', { name: '책 가져오기' });
+}
+
+async function revealReaderControls(page) {
+  if (await page.locator('.reader-screen.chrome-visible').count()) return;
+  await page.locator('.reader-viewport-layer.is-active').click();
+  await page.locator('.reader-screen.chrome-visible').waitFor();
+}
+
 try {
   browser = await chromium.launch({ channel: process.env.READER_UI_BROWSER_CHANNEL || 'msedge', headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
@@ -57,13 +84,14 @@ try {
   page.setDefaultTimeout(20000);
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(origin + base);
-  await page.getByRole('button', { name: '설정 열기', exact: true }).waitFor();
+  await page.getByRole('button', { name: '설정', exact: true }).waitFor();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 45000 });
   assert(
     !requests.some((path) => path.endsWith('.wasm') || path.includes('pdf.worker')),
     'First installation must not download unused document engines',
   );
   assert.equal(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL), origin + base + 'sw.js');
+  await openLibrary(page);
   const introduction = page.getByRole('complementary', { name: '브라우저 서재 안내' });
   // Service-worker activation can finish before the library's asynchronous bootstrap renders its notice.
   await introduction.getByRole('button', { name: '인터넷 없이 읽기', exact: true }).waitFor();
@@ -96,37 +124,39 @@ try {
   await introduction.getByRole('button', { name: '서재 안내 닫기', exact: true }).click();
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole('button', { name: '책 가져오기', exact: true }).waitFor();
+  await openLibrary(page);
+  await page.getByRole('button', { name: '가져오기', exact: true }).waitFor();
   assert.equal(await introduction.count(), 0, 'The dismissed introduction stays hidden after reload');
-  await page.getByRole('button', { name: '책 가져오기', exact: true }).click();
-  await page.locator('input[type=file]').setInputFiles({
+  const picker = await openFilePicker(page);
+  await picker.locator('input[type=file]').setInputFiles({
     name: 'Pages smoke.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('제1화 시작\n\n브라우저에서 읽고 백업으로 옮기는 합성 소설입니다.\n\n두 번째 문단입니다.\n'),
   });
-  await page.getByRole('button', { name: '가져오기 시작', exact: true }).click();
+  await picker.getByRole('button', { name: '가져오기', exact: true }).click();
   await page.getByRole('button', { name: '첫 화 보기', exact: true }).first().click();
   await page.locator('.reader-paragraph').first().waitFor();
-  await page.locator('.reader-scroll').click();
+  await revealReaderControls(page);
   await page.locator('.reader-topbar').getByRole('button', { name: '북마크 추가', exact: true }).click();
   await page.locator('.reader-topbar').getByRole('button', { name: '북마크 제거', exact: true }).waitFor();
   await page.getByRole('button', { name: '화 목록으로', exact: true }).click();
   await page.reload();
-  await page.getByRole('button', { name: '백업 및 복원 열기', exact: true }).click();
+  await openManagement(page, '백업과 복원');
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: '백업 만들기', exact: true }).click();
+  await page.getByRole('dialog', { name: '백업과 복원' }).getByRole('button', { name: '만들기', exact: true }).click();
   const download = await downloading;
   const backupPath = resolve('.tmp/web-pages-check/synthetic-backup.zip');
   await download.saveAs(backupPath);
-  await page.getByRole('button', { name: '백업 패널 닫기', exact: true }).click();
+  await page.getByRole('dialog', { name: '백업과 복원' }).getByRole('button', { name: '닫기', exact: true }).click();
   assert(
     await page.evaluate(() => Boolean(JSON.parse(localStorage.getItem('boaa-web-data-safety-v1')).lastExportedAt)),
     'Only successful backup exports should record their creation date',
   );
   await context.setOffline(true);
   await page.reload();
-  await page.getByText('Pages smoke', { exact: true }).first().waitFor();
-  await page.getByRole('button', { name: /동기화 열기/ }).click();
+  await openLibrary(page);
+  await page.getByRole('button', { name: 'Pages smoke 열기', exact: true }).waitFor();
+  await openManagement(page, '동기화 열기');
   await page.getByRole('button', { name: '저장 · 오프라인', exact: true }).click();
   await page.getByRole('link', { name: /데스크톱 (출시 확인|앱 다운로드)/ }).waitFor();
   await context.setOffline(false);
@@ -166,7 +196,7 @@ try {
     const registration = await navigator.serviceWorker.getRegistration();
     return Boolean(registration?.active && !registration.waiting);
   });
-  await page.getByRole('button', { name: /동기화 열기/ }).click();
+  await openManagement(page, '동기화 열기');
   await page.getByRole('button', { name: '저장 · 오프라인', exact: true }).click();
   await page
     .getByRole('region', { name: '인터넷 없이 읽기', exact: true })
@@ -175,7 +205,8 @@ try {
   await page.getByRole('button', { name: '동기화 패널 닫기', exact: true }).click();
   await context.setOffline(true);
   await page.reload();
-  await page.getByText('Pages smoke', { exact: true }).first().waitFor();
+  await openLibrary(page);
+  await page.getByRole('button', { name: 'Pages smoke 열기', exact: true }).waitFor();
 
   // New formats are opened for the first time without any network access.
   const png = await readFile(resolve(dist, 'icons/boaa-192.png'));
@@ -196,21 +227,19 @@ try {
   ];
   for (const { selector, ...file } of formats) {
     await page.goto(origin + base);
-    await page.getByRole('button', { name: '책 가져오기', exact: true }).click();
-    await page.locator('input[type=file]').setInputFiles(file);
-    await page.getByRole('button', { name: '가져오기 시작', exact: true }).click();
-    await page.locator('.import-dialog').waitFor({ state: 'hidden' });
+    const picker = await openFilePicker(page);
+    await picker.locator('input[type=file]').setInputFiles(file);
+    await picker.getByRole('button', { name: '가져오기', exact: true }).click();
+    await picker.waitFor({ state: 'hidden' });
     // Reopen the persisted library offline. Import completion may also navigate;
     // a fresh page avoids racing that transition and verifies durable storage.
     await page.reload();
     const title = file.name.replace(/\.(epub|cbz|pdf)$/, '');
-    await page
-      .locator('.book-continue-action')
-      .and(page.getByRole('button', { name: new RegExp('^' + title + ' ') }))
-      .click();
-    const reading = page.locator('.source-hub-reading-button');
-    await reading.first().or(page.locator(selector).first()).first().waitFor();
-    if (await reading.first().isVisible()) await reading.first().click();
+    await openLibrary(page);
+    await page.getByRole('button', { name: title + ' 열기', exact: true }).click();
+    const reading = page.getByRole('button', { name: /^(첫 화 보기|1화 보기|문서 열기)$/ }).first();
+    await reading.or(page.locator(selector).first()).first().waitFor();
+    if (await reading.isVisible()) await reading.click();
     await page.locator(selector).first().waitFor();
     if (selector.endsWith('img'))
       await page
@@ -238,14 +267,19 @@ try {
   restored.setDefaultTimeout(20000);
   restored.on('pageerror', (error) => errors.push(error.message));
   await restored.goto(origin + base);
-  await restored.getByRole('button', { name: '백업 및 복원 열기', exact: true }).click();
-  await restored.locator('.backup-dialog input[type=file]').setInputFiles(backupPath);
-  await restored.getByRole('button', { name: '검사한 백업 복원', exact: true }).click();
-  await restored.locator('.backup-dialog').waitFor({ state: 'hidden' });
-  await restored.getByText('Pages smoke', { exact: true }).first().waitFor();
-  await restored.locator('.book-continue-action').first().click();
+  await openManagement(restored, '백업과 복원');
+  const restorePanel = restored.getByRole('dialog', { name: '백업과 복원' });
+  await restorePanel.locator('input[type=file]').setInputFiles(backupPath);
+  await restorePanel.getByRole('button', { name: '확인한 백업 복원하기', exact: true }).click();
+  await restorePanel.waitFor({ state: 'hidden' });
+  await openLibrary(restored);
+  await restored.getByRole('button', { name: 'Pages smoke 열기', exact: true }).click();
+  await restored
+    .getByRole('button', { name: /이어 읽기$/ })
+    .first()
+    .click();
   await restored.locator('.reader-paragraph').first().waitFor();
-  await restored.locator('.reader-scroll').click();
+  await revealReaderControls(restored);
   await restored.locator('.reader-topbar').getByRole('button', { name: '북마크 제거', exact: true }).waitFor();
   assert.deepEqual(errors, []);
   assert(

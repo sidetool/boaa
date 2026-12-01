@@ -69,6 +69,8 @@ type GateMode = 'loading' | 'setup' | 'login' | 'authenticated' | 'error' | 'log
 
 /** A tab hidden longer than this is covered until its account is confirmed again. */
 const LOCK_AFTER_HIDDEN_MS = 60_000;
+/** Quiet re-checks while the server cannot be reached; the `online` event retries at once. */
+const UNREACHABLE_RETRY_MS = [3_000, 6_000, 12_000, 30_000] as const;
 
 /** Non-secret record of a sign-out the server has not confirmed. Bound to the session it was meant to end. */
 interface LogoutIntent {
@@ -196,6 +198,8 @@ export function SelfHostAccountGate({ runtime, apiBaseUrl, children }: SelfHostA
   const refreshGeneration = useRef(0);
   const hiddenAt = useRef<number>();
   const coveredTitle = useRef<string>();
+  /** Where focus was when the app was covered, so an unchanged session resumes exactly there. */
+  const coveredFocus = useRef<HTMLElement>();
   const [account, setAccount] = useState<SelfHostAccount>();
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -213,10 +217,22 @@ export function SelfHostAccountGate({ runtime, apiBaseUrl, children }: SelfHostA
     setMessageTone(tone);
   };
 
-  const unlock = () => {
+  const rememberFocus = () => {
+    const active = globalThis.document?.activeElement as HTMLElement | null | undefined;
+    if (!coveredFocus.current && active && active !== document.body && typeof active.focus === 'function')
+      coveredFocus.current = active;
+  };
+  const unlock = (resume = false) => {
     setLocked(undefined);
     if (coveredTitle.current !== undefined && globalThis.document) document.title = coveredTitle.current;
     coveredTitle.current = undefined;
+    const focus = coveredFocus.current;
+    coveredFocus.current = undefined;
+    // Only the same session resumes; the app is no longer inert once this frame commits.
+    if (resume && focus)
+      globalThis.requestAnimationFrame?.(() => {
+        if (focus.isConnected) focus.focus({ preventScroll: true });
+      });
   };
 
   /** Ends a runtime's lifetime: aborts its requests and drops cached private body pages. */
@@ -241,7 +257,10 @@ export function SelfHostAccountGate({ runtime, apiBaseUrl, children }: SelfHostA
       const generation = ++refreshGeneration.current;
       const live = sessionRef.current;
       if (live) {
-        if (options.lock) setLocked('checking');
+        if (options.lock) {
+          rememberFocus();
+          setLocked('checking');
+        }
       } else {
         if (runtime) invalidateSharedParagraphPages(runtime.readerRepository);
         setMode('loading');
@@ -272,7 +291,7 @@ export function SelfHostAccountGate({ runtime, apiBaseUrl, children }: SelfHostA
           pendingContext.current = undefined;
           if (live && sessionRef.current === live && sameRuntime(live.context, context)) {
             setAccount(status.account);
-            unlock();
+            unlock(true);
             setMode('authenticated');
             return;
           }
@@ -395,6 +414,7 @@ export function SelfHostAccountGate({ runtime, apiBaseUrl, children }: SelfHostA
     };
     const cover = () => {
       if (!sessionRef.current) return;
+      rememberFocus();
       if (globalThis.document && coveredTitle.current === undefined) {
         coveredTitle.current = document.title;
         document.title = 'BOAA';
@@ -440,6 +460,37 @@ export function SelfHostAccountGate({ runtime, apiBaseUrl, children }: SelfHostA
       globalThis.removeEventListener?.('pageshow', show);
     };
   }, [client, refresh, channelName]);
+
+  // The lock promises to open as soon as the server answers again: retry on reconnect and on a backoff,
+  // without the spinner, so a revoked account still lands on sign-in and an unchanged one resumes in place.
+  const unreachable = locked === 'failed' ? 'locked' : mode === 'error' ? 'starting' : undefined;
+  useEffect(() => {
+    if (!client || !unreachable) return;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const retry = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      void refresh().finally(schedule);
+    };
+    // The start-up error screen has no app behind it to keep; it waits for `online` or the button only.
+    function schedule() {
+      if (stopped || unreachable !== 'locked') return;
+      timer = setTimeout(retry, UNREACHABLE_RETRY_MS[Math.min(attempt++, UNREACHABLE_RETRY_MS.length - 1)]);
+    }
+    const online = () => {
+      attempt = 0;
+      retry();
+    };
+    globalThis.addEventListener?.('online', online);
+    schedule();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) clearTimeout(timer);
+      globalThis.removeEventListener?.('online', online);
+    };
+  }, [client, unreachable, refresh]);
 
   const logout = useCallback(async () => {
     if (!client) return;

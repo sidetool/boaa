@@ -162,3 +162,32 @@ describe('ReaderChrome bookmark action', () => {
     },
   );
 });
+
+it.each([
+  { current: 1, indexes: [0, 1, 2], previous: true, next: true },
+  { current: 3, indexes: [2, 3, 4], previous: true, next: true },
+  { current: 2, indexes: [2, 3], previous: false, next: true },
+  { current: 0, indexes: [-1, 0], previous: true, next: false },
+  { current: 1, indexes: [1, 2], previous: false, next: true },
+  { current: 2, indexes: [1, 2], previous: true, next: false },
+])('enables only adjacent chapter actions at index $current in $indexes', ({ current, indexes, previous, next }) => {
+  const props = {
+    model: {
+      novel: { id: 'book', title: '작품' },
+      chapter: { index: current, title: '현재 화' },
+      chapters: indexes.map((index) => ({ index })),
+      settings: defaultSettings,
+    },
+    screenHandle: new ReaderScreenHandle(),
+    viewport: { goChapter: vi.fn() },
+    chrome: {},
+    search: { query: '' },
+  } as unknown as ComponentProps<typeof ReaderChrome>;
+  const renderer = create(<ReaderChrome {...props} />);
+  try {
+    expect(renderer.root.findByProps({ 'aria-label': '이전 화' }).props.disabled).toBe(!previous);
+    expect(renderer.root.findByProps({ 'aria-label': '다음 화' }).props.disabled).toBe(!next);
+  } finally {
+    renderer.unmount();
+  }
+});

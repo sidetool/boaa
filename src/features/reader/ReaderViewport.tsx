@@ -680,6 +680,7 @@ function VirtualizedReaderViewportComponent({
     },
     onLocationCommitted: (nextLocation, nextBookProgress, updatedAt) =>
       screenHandle.getActions().locationCommitted(nextLocation, nextBookProgress, updatedAt),
+    onSupersededChapterRead: screenHandle.getActions().chapterRead,
     onPersistenceFailed: (error) => screenHandle.getActions().locationPersistenceFailed(error),
   });
   const recordVisibleLocation = progress.handleScroll;
@@ -1601,6 +1602,7 @@ function VirtualizedReaderViewportComponent({
                     : (sequence.status(-1) as 'loading' | 'error')
               }
               onRetry={() => void sequence.prepare(-1, true)}
+              onOpenList={sequence.needsChapterList(-1) ? screenHandle.getActions().returnToChapters : undefined}
             />
           )}
           <ReaderChapterHeading chapter={sequence?.first ?? chapter} />
@@ -1632,6 +1634,9 @@ function VirtualizedReaderViewportComponent({
                       nextTitle={next?.title}
                       status={next ? 'ready' : sequence!.status(1)}
                       onRetry={() => void sequence!.prepare(1, true)}
+                      onOpenList={
+                        sequence!.needsChapterList(1) ? screenHandle.getActions().returnToChapters : undefined
+                      }
                     />
                   </div>
                 );

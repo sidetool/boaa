@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
 import { bookAnalysisStatusForSucceededAIProviderJob, processProviderJob } from './provider-job-service.js';
-import { testConfig } from './provider-jobs/provider-job-test-harness.js';
+import { mockProviderJobQuery, testConfig } from './provider-jobs/provider-job-test-harness.js';
 
 describe('provider job lifecycle', () => {
   it('does not mark workflow child jobs as book-ready before workflow readiness passes', () => {
@@ -56,6 +56,20 @@ describe('provider job lifecycle', () => {
     ).toBe('needs_review');
   });
 
+  it.each([
+    { account: 'inactive or missing owner', rows: [] },
+    { account: 'member', rows: [{ user_id: 'member_user' }] },
+  ])('leaves an ineligible job unclaimed for $account', async ({ rows }) => {
+    const query = vi.fn(async () => ({ rows }));
+    const createAIProvider = vi.fn();
+    await processProviderJob({ query } as unknown as pg.Pool, testConfig(), 'provider_job_ineligible', {
+      createAIProvider,
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("a.status<>'active'"), ['provider_job_ineligible']);
+    expect(createAIProvider).not.toHaveBeenCalled();
+  });
+
   it('does not execute provider work when another worker already claimed the job', async () => {
     const jobRow: Record<string, unknown> = {
       id: 'provider_job_claimed_elsewhere',
@@ -71,7 +85,7 @@ describe('provider job lifecycle', () => {
       progress: {},
     };
     const pool = {
-      query: vi.fn(async (sql: string) => {
+      query: mockProviderJobQuery(jobRow, async (sql: string) => {
         if (sql.trim().startsWith('update provider_jobs') && sql.includes("status = 'queued'")) {
           return { rowCount: 0, rows: [] };
         }
@@ -86,7 +100,7 @@ describe('provider job lifecycle', () => {
     await processProviderJob(pool, testConfig(), 'provider_job_claimed_elsewhere', { createAIProvider });
 
     expect(createAIProvider).not.toHaveBeenCalled();
-    expect(pool.query).toHaveBeenCalledTimes(2);
+    expect(pool.query).toHaveBeenCalledTimes(3);
   });
 
   it('stops before provider calls when a job is cancelled after the worker starts', async () => {
@@ -105,7 +119,7 @@ describe('provider job lifecycle', () => {
     };
     const updates: unknown[][] = [];
     let claimed = false;
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [{ ...jobRow, status: claimed ? 'cancelled' : jobRow.status }] };
       }
@@ -167,7 +181,7 @@ describe('provider job lifecycle', () => {
       },
     };
     const books = new Map([['book_1', { analysis_status: 'queued' }]]);
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [jobRow] };
       }
@@ -244,7 +258,7 @@ describe('provider job lifecycle', () => {
       },
     };
     let providerSignal: AbortSignal | undefined;
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [jobRow] };
       }

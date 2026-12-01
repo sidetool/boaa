@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookEnrichmentController } from '../../features/book-enrichment/useBookEnrichmentController';
 import type { LibraryManagementController } from '../../features/library/useLibraryManagementController';
 import { novel } from '../test-fixtures';
+import type { LinkedBookShelves } from '../../features/library/useMetadataEditorDraft';
 import { UiNextMetadataEditor } from './UiNextMetadataEditor';
 
 // Keep the actual draft hook and enrichment component; render the portal inline in Node.
@@ -48,7 +49,7 @@ function controller(overrides: Partial<LibraryManagementController> = {}): Libra
     updateShelf: vi.fn().mockResolvedValue(undefined),
     deleteShelf: vi.fn().mockResolvedValue(undefined),
     setMembership: vi.fn().mockResolvedValue(undefined),
-    saveBookDetails: vi.fn().mockResolvedValue(undefined),
+    saveBookDetails: vi.fn().mockResolvedValue({ saved: true, failedShelfIds: [] }),
     applyBatch: vi.fn().mockResolvedValue(undefined),
     exportSelectedMetadata: vi.fn(),
     ...overrides,
@@ -69,9 +70,11 @@ function enrichment(): BookEnrichmentController {
     undo: vi.fn().mockResolvedValue(true),
   };
 }
-function mount(value = controller()) {
+function mount(value = controller(), linkedShelves?: LinkedBookShelves) {
   act(() => {
-    renderer = create(<UiNextMetadataEditor controller={value} bookEnrichment={enrichment()} />);
+    renderer = create(
+      <UiNextMetadataEditor controller={value} bookEnrichment={enrichment()} linkedShelves={linkedShelves} />,
+    );
   });
   return { root: renderer!.root, controller: value };
 }
@@ -133,6 +136,7 @@ describe('UiNextMetadataEditor draft and save', () => {
         description: '새 소개',
       },
       { kind: 'keep' },
+      [],
     );
     expect(value.setMembership).not.toHaveBeenCalled();
   });
@@ -151,6 +155,7 @@ describe('UiNextMetadataEditor draft and save', () => {
       expect.objectContaining({ id: 'novel-1' }),
       { tags: ['판타지', '모험'] },
       { kind: 'keep' },
+      [],
     );
   });
   it('toggles shelf chips and persists only membership changes on saving', async () => {
@@ -161,16 +166,38 @@ describe('UiNextMetadataEditor draft and save', () => {
     await click(button(root, '소장할 책'));
     expect(button(root, '읽을 책').props['aria-pressed']).toBe(false);
     expect(button(root, '소장할 책').props['aria-pressed']).toBe(true);
-    expect(value.setMembership).not.toHaveBeenCalled();
     await click(button(root, '저장'));
-    expect(value.setMembership).toHaveBeenCalledTimes(2);
-    expect(value.setMembership).toHaveBeenNthCalledWith(1, 'shelf-1', 'novel-1', false);
-    expect(value.setMembership).toHaveBeenNthCalledWith(2, 'shelf-2', 'novel-1', true);
+    expect(value.setMembership).not.toHaveBeenCalled();
     expect(value.saveBookDetails).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: 'novel-1' }),
       {},
       { kind: 'keep' },
+      [
+        { shelfId: 'shelf-1', included: false, catalog: true, detachLinked: undefined },
+        { shelfId: 'shelf-2', included: true, catalog: true, detachLinked: undefined },
+      ],
     );
+  });
+  it('checks shelves a downloaded book inherits from its subscription, as the library lists it', () => {
+    const { root } = mount(controller(), { shelfIds: () => ['shelf-2'], detach: vi.fn() });
+    expect(button(root, '읽을 책').props['aria-pressed']).toBe(true);
+    expect(button(root, '소장할 책').props['aria-pressed']).toBe(true);
+    expect(button(root, '저장').props.disabled).toBe(true);
+  });
+  it('keeps a failed shelf selected, marks it, and offers saving again', async () => {
+    const value = controller({
+      saveBookDetails: vi.fn().mockResolvedValue({ saved: false, failedShelfIds: ['shelf-2'] }),
+    });
+    const { root } = mount(value);
+    await click(button(root, '소장할 책'));
+    await click(button(root, '저장'));
+    const chip = button(root, '소장할 책');
+    const alert = root.findByProps({ role: 'alert' });
+    expect(chip.props['aria-pressed']).toBe(true);
+    expect(chip.props.className).toContain('is-failed');
+    expect(chip.props['aria-describedby']).toBe(alert.props.id);
+    expect(text(alert)).toBe('표시한 책장은 아직 바뀌지 않았어요. 저장을 다시 누르면 남은 변경만 적용해요.');
+    expect(button(root, '저장').props.disabled).toBe(false);
   });
   it('keeps save and close disabled while busy', () => {
     const { root } = mount(controller({ busy: true }));

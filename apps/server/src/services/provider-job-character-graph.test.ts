@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
+import { aggregateSyncEntityId } from '@boaa/text-core/identity/sync';
 import { processProviderJob } from './provider-job-service.js';
 import { hashSync } from '@boaa/text-core/legacy-hash';
-import { capturedSyncEvent, testConfig } from './provider-jobs/provider-job-test-harness.js';
+import { capturedSyncEvent, mockProviderJobQuery, testConfig } from './provider-jobs/provider-job-test-harness.js';
 
 describe('provider job character graph and bundles', () => {
   it('consolidates graph jobs without collapsing identity candidates', async () => {
@@ -67,7 +68,7 @@ describe('provider job character graph and bundles', () => {
     const syncEvents: Record<string, unknown>[] = [];
     const books = new Map([['book_1', { analysis_status: 'queued' }]]);
 
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [jobRow] };
       }
@@ -248,10 +249,11 @@ describe('provider job character graph and bundles', () => {
       }),
     ]);
     expect(syncEvents).toHaveLength(1);
+    const graphEntityId = aggregateSyncEntityId({ entityType: 'character_graph', novelId: 'book_1' });
     expect(syncEvents[0]).toMatchObject({
       type: 'character_graph_updated',
       book_id: 'book_1',
-      entity_id: 'character_graph_book_1',
+      entity_id: graphEntityId,
       payload: {
         mode: 'replace',
         characters: expect.arrayContaining([
@@ -267,7 +269,7 @@ describe('provider job character graph and bundles', () => {
           }),
         ]),
       },
-      revision: { entityType: 'character_graph', entityId: 'character_graph_book_1', novelId: 'book_1' },
+      revision: { entityType: 'character_graph', entityId: graphEntityId, novelId: 'book_1' },
     });
     expect(books.get('book_1')).toEqual({ analysis_status: 'mock_ready' });
     expect(client.release).toHaveBeenCalled();
@@ -295,7 +297,7 @@ describe('provider job character graph and bundles', () => {
       },
     };
     const writes: string[] = [];
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) return { rows: [jobRow] };
       if (sql.trim().startsWith('update provider_jobs')) {
         const values = params ?? [];
@@ -417,7 +419,7 @@ describe('provider job character graph and bundles', () => {
     };
 
     const pool = {
-      query: vi.fn(async (sql: string, params?: unknown[]) => {
+      query: mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
         if (sql.includes('select id, user_id, book_id, chapter_id')) return { rows: [jobRow] };
         if (sql.trim().startsWith('update provider_jobs')) {
           handleProgressUpdate(params);
@@ -490,7 +492,7 @@ describe('provider job character graph and bundles', () => {
         throw new Error(`unexpected pool query: ${sql}`);
       }),
       connect: vi.fn(async () => ({
-        query: vi.fn(async (sql: string, params?: unknown[]) => {
+        query: mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
           if (sql === 'begin' || sql === 'commit' || sql === 'rollback') return { rowCount: 0, rows: [] };
           if (sql.includes('select id, user_id, book_id, chapter_id')) return { rows: [jobRow] };
           if (sql.includes('insert into analysis_runs')) {

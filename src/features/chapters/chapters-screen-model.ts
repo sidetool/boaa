@@ -98,11 +98,15 @@ export function paginateChapterRows(
   };
 }
 
+export function isChapterRead(chapter: Chapter): boolean {
+  return Boolean(chapter.documentSectionReadAt);
+}
+
 export function buildChapterListModel(input: BuildChapterListInput): ChapterListModel {
   const query = input.query.trim().toLocaleLowerCase();
   const rows = input.chapters
     .filter((chapter) => {
-      const isRead = Boolean(chapter.documentSectionReadAt);
+      const isRead = isChapterRead(chapter);
       if (input.readFilter === 'read' && !isRead) return false;
       if (input.readFilter === 'unread' && isRead) return false;
       if (!query) return true;
@@ -116,7 +120,7 @@ export function buildChapterListModel(input: BuildChapterListInput): ChapterList
       paragraphCountLabel: `${formatCount(chapter.paragraphCount)}문단`,
       ttsDuration: projectChapterTtsDuration(chapter.characterCount, input.actualTtsDurationSeconds?.get(chapter.id)),
       isCurrent: input.currentChapter?.id === chapter.id,
-      isRead: Boolean(chapter.documentSectionReadAt),
+      isRead: isChapterRead(chapter),
       annotationCounts: input.annotationCounts.get(chapter.id),
     }));
 

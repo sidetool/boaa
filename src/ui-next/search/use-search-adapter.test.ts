@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { defaultSettings } from '@boaa/reader-core/settings';
 import type { ReaderSettings } from '../../domain/types';
 import { DiscoverySession } from '../../features/discovery/discovery-session';
+import { rememberDiscoverySourceDestination } from '../../features/discovery/source-view-navigation';
 import { useDiscoveryScreenState } from '../../features/discovery/useDiscoveryScreenState';
 import { useDiscoverySourceView } from '../../features/discovery/useDiscoverySourceView';
 import type { ExternalSourceRegistryPort } from '../../external-sources/app-external-source-registry';
@@ -13,9 +14,10 @@ import type {
   TrustedExternalSourceHostContext,
 } from '../../external-sources/contracts';
 import { actions, model, novel } from '../test-fixtures';
+import { UiNextSearchScreen } from './UiNextSearchScreen';
 import { useSearchAdapter } from './use-search-adapter';
 import type { SearchData } from './data';
-import { getSearchRoute, openSearch, setSearchRoute } from './route';
+import { getSearchRoute, openSearch, setSearchRoute, useSearchRoute, type SearchRoute } from './route';
 
 afterEach(() => {
   setSearchRoute(undefined);
@@ -216,6 +218,98 @@ it('restores settled source results without searching again, and resumes an inte
     expect(f.adapter().sources[0].status).toBe('idle');
   } finally {
     act(() => f.renderer.unmount());
+    f.session.dispose();
+  }
+});
+
+it('opens source results over mounted discovery and restores its tab after closing the source', async () => {
+  vi.stubGlobal('window', {});
+  const f = fixture();
+  const discovery = {
+    ...f.data.discovery!,
+    config: {
+      version: 1 as const,
+      tabs: [{ id: 'browse', title: '탐색', hidden: false, density: 'comfortable' as const, sections: [] }],
+    },
+    scope: 'mounted-discovery',
+    active: true,
+  };
+  f.data.discovery = discovery;
+  let screen!: ReturnType<typeof useDiscoveryScreenState>;
+  function Search({ route }: { route: SearchRoute }) {
+    const adapter = useSearchAdapter(f.props, undefined, f.data, route);
+    return createElement(UiNextSearchScreen, {
+      adapter,
+      routeId: route.id,
+      initialQuery: route.initialQuery,
+      close: vi.fn(),
+    });
+  }
+  function Discovery() {
+    screen = useDiscoveryScreenState({ discovery, library: f.props, sources: f.data.externalSources, open: vi.fn() });
+    const route = useSearchRoute();
+    return route ? createElement(Search, { route }) : null;
+  }
+  let target!: ReactTestRenderer;
+  act(() => {
+    target = create(createElement(Discovery));
+  });
+  try {
+    act(() => screen.setDraftQuery('tab query'));
+    act(() => screen.submitSearch());
+    act(() => {
+      rememberDiscoverySourceDestination(
+        'other-account',
+        { id: 'row', sourceId: 'fixture.search', title: 'Source', mode: 'popular' },
+        'other query',
+      );
+    });
+    expect(screen.dedicated).toBeUndefined();
+
+    for (const [query, label] of [
+      ['first source query', 'fixture.search'],
+      ['another source query', '전체 보기'],
+    ]) {
+      await act(async () => openSearch(query));
+      await act(async () =>
+        f.pending.at(-1)!.resolve({
+          items: [
+            {
+              key: { connectorId: 'fixture.search', remoteId: 'book' },
+              kind: 'work',
+              title: 'Book',
+              importability: 'supported',
+            },
+          ],
+        }),
+      );
+      const row = target.root.findByProps({ 'aria-label': 'fixture.search' });
+      const button = row.findAllByType('button').find((entry) => entry.children.includes(label));
+      act(() => button!.props.onClick());
+      expect(getSearchRoute()).toBeUndefined();
+      expect(screen.dedicated).toMatchObject({ sourceId: 'fixture.search', query });
+      expect(screen.query).toBe(query);
+    }
+
+    act(() => target.unmount());
+    act(() => {
+      target = create(createElement(Discovery));
+    });
+    expect(screen.dedicated).toMatchObject({ sourceId: 'fixture.search', query: 'another source query' });
+    act(() => screen.setQuickSource(undefined));
+    expect(screen.dedicated).toBeUndefined();
+    expect(screen.selected).toBe('browse');
+    expect(screen.query).toBe('tab query');
+    await act(async () => {
+      await screen.openQuick('fixture.search', {});
+    });
+    expect(screen.dedicated).toMatchObject({ sourceId: 'fixture.search', mode: 'popular' });
+    expect(screen.dedicated).not.toHaveProperty('query');
+  } finally {
+    act(() => {
+      target.unmount();
+      f.renderer.unmount();
+    });
     f.session.dispose();
   }
 });

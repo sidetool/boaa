@@ -18,6 +18,7 @@ import type { Novel } from '../domain/types';
 import { openBookContentRevision } from './content-revision-read-handle';
 import { requestToPromise, transactionDone } from './indexeddb-transaction';
 import { BOOK_ASSET_STORES, type StoredBookAsset, type StoredBookAssetBlob } from './book-asset-schema';
+import { canStoreBookAssetBlobs, prepareBookAssetBlob, readBookAssetBlob } from './book-asset-binary';
 import { openReaderDb } from './reader-database';
 import { jsonValue, queueSyncEventInTransaction } from './sync-event-store';
 import type { SyncTombstone } from './sync-event-store';
@@ -67,16 +68,16 @@ export async function stageOriginalSourceAsset(input: OriginalSourceAssetInput):
     encoding: input.encoding,
     createdAt: now,
   };
+  const db = await openReaderDb();
   const blobRecord: StoredBookAssetBlob = {
     id: storageKey,
     contentHash: input.contentHash,
     contentType: metadata.contentType,
     byteLength: input.blob.size,
-    blob: input.blob,
+    blob: await prepareBookAssetBlob(db, input.blob),
     createdAt: now,
   };
 
-  const db = await openReaderDb();
   const tx = db.transaction([BOOK_ASSET_STORES.assets, BOOK_ASSET_STORES.blobs], 'readwrite');
   const done = transactionDone(tx);
   const existingBlob = await requestToPromise<StoredBookAssetBlob | undefined>(
@@ -113,7 +114,7 @@ export async function getComicSourcePart(bookId: string, contentHash: string) {
   const blob = await requestToPromise<StoredBookAssetBlob | undefined>(
     tx.objectStore(BOOK_ASSET_STORES.blobs).get(metadata.storageKey),
   );
-  return blob ? { metadata, blob: blob.blob } : undefined;
+  return blob ? { metadata, blob: readBookAssetBlob(blob) } : undefined;
 }
 
 export async function getActiveComicAssetMetadata(bookId: string): Promise<BookAssetMetadata[]> {
@@ -134,6 +135,7 @@ export async function stageEmbeddedBookAssets(
 ): Promise<string[]> {
   if (assets.length === 0) return [];
   const db = await openReaderDb();
+  const storeBlobs = await canStoreBookAssetBlobs(db);
   const now = new Date().toISOString();
   const tx = db.transaction([BOOK_ASSET_STORES.assets, BOOK_ASSET_STORES.blobs], 'readwrite');
   const done = transactionDone(tx);
@@ -170,7 +172,9 @@ export async function stageEmbeddedBookAssets(
         contentHash: asset.contentHash,
         contentType: asset.contentType,
         byteLength: asset.bytes.byteLength,
-        blob: new Blob([asset.bytes as BlobPart], { type: asset.contentType }),
+        blob: storeBlobs
+          ? new Blob([asset.bytes as BlobPart], { type: asset.contentType })
+          : new Uint8Array(asset.bytes).buffer,
         createdAt: now,
       } satisfies StoredBookAssetBlob);
     }
@@ -218,7 +222,7 @@ export async function exportEmbeddedBookAsset(
   ) {
     return undefined;
   }
-  return { metadata, blob: stored.blob };
+  return { metadata, blob: readBookAssetBlob(stored) };
 }
 
 export async function getActiveSourceAsset(bookId: string): Promise<BookAssetMetadata | undefined> {
@@ -240,7 +244,7 @@ export async function exportBookSource(bookId: string): Promise<ExportedBookSour
     tx.objectStore(BOOK_ASSET_STORES.blobs).get(metadata.storageKey),
   );
   await transactionDone(tx);
-  return stored ? { metadata, blob: stored.blob } : undefined;
+  return stored ? { metadata, blob: readBookAssetBlob(stored) } : undefined;
 }
 
 export interface ActiveBookSourceSnapshot extends ExportedBookSource {
@@ -281,7 +285,7 @@ export async function getActiveBookSourceSnapshot(bookId: string): Promise<Activ
   ) {
     return undefined;
   }
-  return { novel, metadata, blob: stored.blob };
+  return { novel, metadata, blob: readBookAssetBlob(stored) };
 }
 
 export async function getActiveBookCover(bookId: string): Promise<ExportedBookCover | undefined> {
@@ -297,7 +301,7 @@ export async function getActiveBookCover(bookId: string): Promise<ExportedBookCo
       )
     : undefined;
   await transactionDone(tx);
-  return metadata && stored ? { metadata, blob: stored.blob } : undefined;
+  return metadata && stored ? { metadata, blob: readBookAssetBlob(stored) } : undefined;
 }
 
 function coverSyncNovel(novel: Novel) {
@@ -336,6 +340,7 @@ export async function saveBookCover(bookId: string, input: BookCoverAssetInput):
     createdAt: now,
     activatedAt: now,
   };
+  const data = await prepareBookAssetBlob(db, input.blob);
   const tx = db.transaction(
     [
       'novels',
@@ -374,7 +379,7 @@ export async function saveBookCover(bookId: string, input: BookCoverAssetInput):
       contentHash: input.contentHash,
       contentType: input.contentType,
       byteLength: input.blob.size,
-      blob: input.blob,
+      blob: data,
       createdAt: now,
     } satisfies StoredBookAssetBlob);
   }
@@ -437,6 +442,7 @@ export async function saveApprovedEnrichmentBookCover(
     createdAt: now,
     activatedAt: now,
   };
+  const data = await prepareBookAssetBlob(db, input.blob);
   const tx = db.transaction(
     [
       'novels',
@@ -475,7 +481,7 @@ export async function saveApprovedEnrichmentBookCover(
       contentHash: input.contentHash,
       contentType: input.contentType,
       byteLength: input.blob.size,
-      blob: input.blob,
+      blob: data,
       createdAt: now,
     } satisfies StoredBookAssetBlob);
   }
@@ -532,7 +538,7 @@ async function validateRestorableCoverAsset(bookId: string, assetId: string, con
   ) {
     throw new Error('이전 표지 자산을 안전하게 복원할 수 없습니다.');
   }
-  const actualHash = integrityHash(new Uint8Array(await blob.blob.arrayBuffer()));
+  const actualHash = integrityHash(new Uint8Array(await readBookAssetBlob(blob).arrayBuffer()));
   if (actualHash !== contentHash) throw new Error('이전 표지 자산의 무결성 검증에 실패했습니다.');
 }
 
@@ -617,6 +623,7 @@ export async function saveGeneratedBookCover(
   const now = new Date().toISOString();
   const id = persistentId128('generated_cover_asset', [bookId, input.derivationFingerprint]);
   const storageKey = blobId(input.contentHash);
+  const data = await prepareBookAssetBlob(db, input.blob);
   const tx = db.transaction(
     ['novels', BOOK_ASSET_STORES.assets, BOOK_ASSET_STORES.blobs, 'sync_tombstones'],
     'readwrite',
@@ -681,7 +688,7 @@ export async function saveGeneratedBookCover(
       contentHash: input.contentHash,
       contentType: input.contentType,
       byteLength: input.blob.size,
-      blob: input.blob,
+      blob: data,
       createdAt: now,
     } satisfies StoredBookAssetBlob);
   }
@@ -781,6 +788,7 @@ export async function cacheRemoteBookCover(metadata: BookAssetMetadata, blob: Bl
   if (metadata.kind !== 'cover' || metadata.status !== 'active') throw new Error('invalid remote cover metadata');
   const db = await openReaderDb();
   const storageKey = blobId(metadata.contentHash);
+  const data = await prepareBookAssetBlob(db, blob);
   const tx = db.transaction([BOOK_ASSET_STORES.assets, BOOK_ASSET_STORES.blobs], 'readwrite');
   const done = transactionDone(tx);
   const assetStore = tx.objectStore(BOOK_ASSET_STORES.assets);
@@ -794,7 +802,7 @@ export async function cacheRemoteBookCover(metadata: BookAssetMetadata, blob: Bl
       contentHash: metadata.contentHash,
       contentType: metadata.contentType,
       byteLength: blob.size,
-      blob,
+      blob: data,
       createdAt: metadata.createdAt,
     } satisfies StoredBookAssetBlob);
   }
@@ -896,6 +904,7 @@ async function persistActiveBookSource(
     createdAt: now,
     activatedAt: now,
   };
+  const data = await prepareBookAssetBlob(db, input.blob);
   const tx = db.transaction(['novels', BOOK_ASSET_STORES.assets, BOOK_ASSET_STORES.blobs], 'readwrite');
   const done = transactionDone(tx);
   const assetStore = tx.objectStore(BOOK_ASSET_STORES.assets);
@@ -908,7 +917,7 @@ async function persistActiveBookSource(
       contentHash: input.contentHash,
       contentType: metadata.contentType,
       byteLength: input.blob.size,
-      blob: input.blob,
+      blob: data,
       createdAt: now,
     } satisfies StoredBookAssetBlob);
   }

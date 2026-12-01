@@ -24,8 +24,9 @@ import {
   Type,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { formatCount, formatProgress } from '../../utils/format';
+import { useHistoryLayer } from '../../features/navigation/history-layers';
 import { showChapterSequence } from '../../features/reader/ReaderChapterHeading';
 import type { ReaderChromeProps } from '../../features/reader/reader-chrome-contract';
 import { normalizeReadingProfile } from '../../features/reader-settings/reading-profile';
@@ -62,6 +63,11 @@ export function UiNextReaderChrome({
   const [highlightPending, setHighlightPending] = useState(false);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
   const actions = screenHandle.getActions();
+  const closeQuickView = () => {
+    actions.flushReadingSettings();
+    setQuickViewOpen(false);
+  };
+  useHistoryLayer('reader-view', quickViewOpen, closeQuickView, () => setQuickViewOpen(true));
   const progress = location?.progress ?? 0;
   const night = model.settings.theme === 'dark' || model.settings.theme === 'midnight';
   const readingProfile = normalizeReadingProfile(model.settings.readingProfile, model.settings);
@@ -70,6 +76,11 @@ export function UiNextReaderChrome({
   const chapterLabel = showChapterSequence(model.chapter)
     ? `${formatCount(model.chapter.index)}화 · ${model.chapter.title}`
     : model.chapter.title;
+  const { chapter, chapters } = model;
+  const [hasPrevious, hasNext] = useMemo(
+    () => [-1, 1].map((offset) => chapters.some((item) => item.index === chapter.index + offset)),
+    [chapters, chapter.index],
+  );
   const busy = model.navigation?.busy || !viewport;
   const listening = Boolean(model.ttsPlaybackState);
   const listeningLabel =
@@ -251,7 +262,7 @@ export function UiNextReaderChrome({
           <button
             type="button"
             className="un-icon-btn"
-            disabled={busy || model.chapter.index <= 1}
+            disabled={busy || !hasPrevious}
             aria-label="이전 화"
             onClick={() => void viewport?.goChapter(-1)}
           >
@@ -272,7 +283,7 @@ export function UiNextReaderChrome({
           <button
             type="button"
             className="un-icon-btn"
-            disabled={busy || model.chapter.index >= model.chapters.length}
+            disabled={busy || !hasNext}
             aria-label="다음 화"
             onClick={() => void viewport?.goChapter(1)}
           >
@@ -335,10 +346,7 @@ export function UiNextReaderChrome({
         profile={readingProfile}
         readingFlow={readingFlow}
         bookOverrideEnabled={bookOverrideEnabled}
-        onClose={() => {
-          actions.flushReadingSettings();
-          setQuickViewOpen(false);
-        }}
+        onClose={closeQuickView}
         saveState={model.settingsSaveState}
         onRetrySave={actions.retryReadingSettings}
         onUpdate={actions.updateReadingProfile}

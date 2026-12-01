@@ -17,6 +17,7 @@ import type {
   BackupRestoreResult,
 } from '../repositories/backup-repository';
 import { BACKUP_RESTORE_RUNS_STORE, type BackupRestoreRunRecord } from './backup-schema';
+import { canStoreBookAssetBlobs, readBookAssetBlob } from './book-asset-binary';
 import { BOOK_ASSET_STORES, type StoredBookAssetBlob } from './book-asset-schema';
 import { BOOK_DATA_STORES, bookDataIndexName } from './book-data-cleanup';
 import { READER_PERSONALIZATION_STORES } from './reader-personalization-schema';
@@ -244,7 +245,7 @@ function assetEntryPath(storageKey: string): string {
 
 async function readAllBackupStores(): Promise<{
   stores: Map<string, Record<string, unknown>[]>;
-  blobs: StoredBookAssetBlob[];
+  blobs: StoredBookAssetBlob<Blob>[];
 }> {
   const db = await openReaderDb();
   const availableStores = BACKUP_JSON_STORES.filter((name) => db.objectStoreNames.contains(name));
@@ -265,7 +266,10 @@ async function readAllBackupStores(): Promise<{
   );
   const blobs = await requestToPromise<StoredBookAssetBlob[]>(tx.objectStore(BOOK_ASSET_STORES.blobs).getAll());
   await transactionDone(tx);
-  return { stores: new Map(storeEntries), blobs };
+  return {
+    stores: new Map(storeEntries),
+    blobs: blobs.map((stored) => ({ ...stored, blob: readBookAssetBlob(stored) })),
+  };
 }
 
 async function getAllStoredNovels(): Promise<Novel[]> {
@@ -425,9 +429,13 @@ export class IndexedDbBackupRepository implements BackupRepository {
       createdAt: now,
       updatedAt: now,
     };
+    const db = await openReaderDb();
+    const assetData = new Map<string, Blob | ArrayBuffer>(parsed.assetBlobs);
+    if (assetData.size && !(await canStoreBookAssetBlobs(db))) {
+      for (const [key, blob] of parsed.assetBlobs) assetData.set(key, await blob.arrayBuffer());
+    }
     await this.saveRestoreRun(run);
 
-    const db = await openReaderDb();
     const storeNames = Array.from(
       new Set<string>([
         'novels',
@@ -519,7 +527,7 @@ export class IndexedDbBackupRepository implements BackupRepository {
         });
       }
       for (const metadata of restoredBlobs) {
-        const blob = parsed.assetBlobs.get(metadata.storageKey);
+        const blob = assetData.get(metadata.storageKey);
         if (!blob) throw new Error(`Backup asset ${metadata.storageKey} is missing`);
         tx.objectStore(BOOK_ASSET_STORES.blobs).put({
           id: metadata.storageKey,

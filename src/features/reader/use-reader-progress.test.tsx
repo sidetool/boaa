@@ -46,15 +46,21 @@ describe('reader position ownership', () => {
     const shared = new SerializedProgressPersistence();
     const repository = { saveReadingPosition } as unknown as ReaderRepository;
     const committed = vi.fn();
+    const read = vi.fn();
     let scroll!: ReturnType<typeof useReaderPositionPersistence>;
     let paginated!: ReturnType<typeof useReaderPositionPersistence>;
-    function Probe({ flow }: { flow: 'scroll' | 'paginated' }) {
+    function Probe({ flow, revision = 'first' }: { flow: 'scroll' | 'paginated'; revision?: string }) {
       const options = {
         repository,
         chapter,
-        novel: { id: 'book', totalChapters: 1 },
+        novel: { id: 'book', totalChapters: 1, activeContentRevisionId: revision },
+        resolveLocation: (location: ReaderLocationSnapshot) => ({
+          chapter: location.chapterId ? { ...chapter, id: location.chapterId } : chapter,
+          location,
+        }),
         positionPersistence: shared,
         onLocationCommitted: committed,
+        onSupersededChapterRead: read,
         onPersistenceFailed: vi.fn(),
       };
       scroll = useReaderPositionPersistence({ ...options, isActive: flow === 'scroll' });
@@ -69,12 +75,66 @@ describe('reader position ownership', () => {
       shared,
       saveReadingPosition,
       committed,
+      read,
       scroll: () => scroll,
       paginated: () => paginated,
       setFlow: (flow: 'scroll' | 'paginated') => act(() => renderer.update(<Probe flow={flow} />)),
+      setRevision: (revision: string) => act(() => renderer.update(<Probe flow="scroll" revision={revision} />)),
       unmount: () => act(() => renderer.unmount()),
     };
   }
+
+  it.each([true, false])(
+    'reports an intermediate chapter only when its position was saved (success=%s)',
+    async (success) => {
+      const save = vi.fn<ReaderRepository['saveReadingPosition']>(async ({ chapterId }) => {
+        if (chapterId === 'B' && !success) throw new Error('save failed');
+      });
+      const h = harness(save);
+      h.scroll().schedule({ ...location(1), chapterId: 'A' });
+      await h.scroll().flush();
+      h.scroll().schedule({ ...location(2), chapterId: 'B' });
+      h.scroll().schedule({ ...location(3), chapterId: 'C' });
+      await h.scroll().flush();
+      expect(save.mock.calls.map(([position]) => position.chapterId)).toEqual(['A', 'B', 'C']);
+      expect(h.committed.mock.calls.map(([position]) => position.chapterId)).toEqual(['A', 'C']);
+      if (success)
+        expect(h.read).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ id: 'B' }),
+          'first',
+          expect.any(String),
+        );
+      else expect(h.read).not.toHaveBeenCalled();
+      h.unmount();
+    },
+  );
+
+  it.each(['replace revision', 'close reader'])(
+    'routes a late write after %s only to its originating history callback',
+    async (action) => {
+      let release!: () => void;
+      const h = harness(
+        vi.fn(
+          async () =>
+            new Promise<void>((resolve) => {
+              release = resolve;
+            }),
+        ),
+      );
+      h.scroll().schedule({ ...location(2), chapterId: 'B' });
+      const pending = h.scroll().flush();
+      await Promise.resolve();
+      if (action === 'replace revision') {
+        h.setRevision('other');
+        h.setRevision('first');
+      } else h.unmount();
+      release();
+      await pending;
+      expect(h.committed).not.toHaveBeenCalled();
+      expect(h.read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'B' }), 'first', expect.any(String));
+      if (action === 'replace revision') h.unmount();
+    },
+  );
 
   it('cancels the old debounce on a mode switch and ignores hidden scheduling', async () => {
     const h = harness();
@@ -122,6 +182,7 @@ describe('reader position ownership', () => {
     expect(writes).toEqual([2, 8]);
     expect(h.committed).toHaveBeenCalledTimes(1);
     expect(h.committed).toHaveBeenCalledWith(location(8), 0.8, expect.any(String));
+    expect(h.read).toHaveBeenCalledExactlyOnceWith(chapter, 'first', expect.any(String));
     h.unmount();
   });
 

@@ -5,7 +5,7 @@ import { hashSync } from '@boaa/text-core/legacy-hash';
 import { integrityHash } from '@boaa/text-core/hash';
 import { ttsRenderSpecHash, type TTSRenderSpec } from '../../../../src/providers/tts-render-spec';
 import { ttsProviderOptionsIntegrityHash } from '@boaa/text-core/identity/tts';
-import { testConfig } from './provider-jobs/provider-job-test-harness.js';
+import { mockProviderJobQuery, testConfig } from './provider-jobs/provider-job-test-harness.js';
 import {
   TTS_NEUTRAL_SAMPLE_KO_V1,
   ttsVoiceSampleSegmentId,
@@ -84,7 +84,7 @@ describe('provider job TTS', () => {
       })),
     };
 
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [jobRow] };
       }
@@ -282,7 +282,7 @@ describe('provider job TTS', () => {
       })),
     };
     const insertedCacheParams: unknown[][] = [];
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) return { rows: [jobRow] };
       if (sql.trim() === 'begin' || sql.trim() === 'commit' || sql.trim() === 'rollback') {
         return { rowCount: 0, rows: [] };
@@ -380,7 +380,7 @@ describe('provider job TTS', () => {
       synthesize: vi.fn(),
     };
 
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [jobRow] };
       }
@@ -513,7 +513,7 @@ describe('provider job TTS', () => {
       synthesize: vi.fn(),
     };
 
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [jobRow] };
       }

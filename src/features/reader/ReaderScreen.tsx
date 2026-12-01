@@ -15,6 +15,7 @@ import { useAppRuntime } from '../../app/runtime/RuntimeProvider';
 import type { ReadingPosition } from '../../sync/types';
 import { ReaderChrome } from '../../ui-next/ReaderChrome';
 import { ReaderSearchResults } from './ReaderSearchResults';
+import { useHistoryLayer } from '../navigation/history-layers';
 
 import { UiNextSelectionToolbar } from '../../ui-next/reader/UiNextSelectionToolbar';
 import { UiNextChapterTransition } from '../../ui-next/reader/UiNextChapterTransition';
@@ -212,6 +213,14 @@ function ReaderScreenComponent({
       else closeSearch();
     },
     [closeSearch],
+  );
+  // Browser Back closes these before it leaves the reader, like the native back key; Forward shows them again.
+  useHistoryLayer('reader-search', mobileSearchOpen, closeSearch, () => setMobileSearchOpen(true));
+  useHistoryLayer(
+    'reader-more',
+    overflowOpen,
+    () => setOverflowOpen(false),
+    () => setOverflowOpen(true),
   );
   // Moving the result cursor must not rerender the document or its measured rows.
   const viewportSearch = useMemo(() => ({ highlightQuery: search.highlightQuery }), [search.highlightQuery]);
@@ -984,6 +993,7 @@ function ReaderScreenComponent({
           title={model.navigation.pending?.title ?? '회차'}
           phase={model.navigation.pending?.phase ?? 'opening'}
           error={model.navigation.error}
+          onOpenList={model.navigation.openListOnError}
           onRetry={model.navigation.retry}
         />
       )}

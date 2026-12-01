@@ -3,6 +3,7 @@ import type { Chapter } from '../../domain/types';
 import type { ReaderBodyRepository } from '../../repositories/reader-repository';
 import type { SourceTextStreamPort } from '../../external-sources/source-text-stream';
 import { ReaderScreenHandle, type OpenReaderChapterOptions } from '../reader/reader-screen-contract';
+import { MissingCatalogChapterError } from '../reader/missing-catalog-chapter';
 import type { ContinuousTextChapter, ContinuousTextSource } from '../reader/continuous-text-window';
 import ReaderScreen from '../reader/ReaderScreen';
 import { sourceTextDocument } from './source-text-document';
@@ -37,7 +38,7 @@ export function ContinuousSourceTextReader(
         position: props.initial.position,
       }).sequence,
   );
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error>();
   const [moving, setMoving] = useState(false);
   const movePending = useRef(false);
   const retryTarget = useRef<{ chapter: Chapter; options?: OpenReaderChapterOptions }>();
@@ -121,6 +122,7 @@ export function ContinuousSourceTextReader(
         if (!origin || terminal.has(`${id}:${direction}`)) return undefined;
         const known = [...entries.values()].find((entry) => entry.chapter.index === origin.chapter.index + direction);
         if (known) return { chapter: known.chapter, repository: rootRepository };
+        if (latest.current.canNavigateFrom?.(origin.episode.remoteId, direction) === false) return undefined;
         const key = `${id}:${direction}`;
         let pending = neighbors.get(key);
         if (!pending) {
@@ -240,7 +242,7 @@ export function ContinuousSourceTextReader(
     movePending.current = true;
     retryTarget.current = { chapter: target, options };
     setMoving(true);
-    setError('');
+    setError(undefined);
     try {
       let chapter = session.entries.get(target.id)?.chapter;
       if (!chapter)
@@ -267,7 +269,7 @@ export function ContinuousSourceTextReader(
       retryTarget.current = undefined;
     } catch (error) {
       if (current() && !session.controller.signal.aborted)
-        setError(error instanceof Error ? error.message : '회차를 열지 못했습니다.');
+        setError(error instanceof Error ? error : new Error('회차를 열지 못했습니다.'));
     } finally {
       movePending.current = false;
       if (!session.controller.signal.aborted) setMoving(false);
@@ -285,9 +287,11 @@ export function ContinuousSourceTextReader(
         : props.textReader.actions.notify('주석·듣기는 서재에 저장한 작품에서 사용할 수 있습니다.'),
   });
   const chapters = [...session.entries.values()].map((entry) => entry.chapter).sort((a, b) => a.index - b.index);
-  const neighbors = [-1, 1].flatMap((direction) =>
+  const activeEpisode = session.entries.get(active.id)!.episode;
+  const neighbors = ([-1, 1] as const).flatMap((direction) =>
     session.terminal.has(`${active.id}:${direction}`) ||
-    chapters.some((chapter) => chapter.index === active.index + direction)
+    chapters.some((chapter) => chapter.index === active.index + direction) ||
+    props.canNavigateFrom?.(activeEpisode.remoteId, direction) === false
       ? []
       : [
           {
@@ -334,7 +338,8 @@ export function ContinuousSourceTextReader(
             return { workKey: props.initial.novel.id, chapterKey: entry.chapter.id, paragraphs };
           },
           busy: moving,
-          error,
+          error: error?.message,
+          openListOnError: error instanceof MissingCatalogChapterError ? props.onClose : undefined,
           retry: () => {
             if (retryTarget.current) void open(retryTarget.current.chapter, retryTarget.current.options);
           },

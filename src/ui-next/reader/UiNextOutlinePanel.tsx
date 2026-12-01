@@ -1,6 +1,7 @@
 import { Bookmark, CloudDownload, Highlighter, Search, StickyNote } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { ReaderOutlinePanelProps } from '../../features/annotations/reader-outline-contract';
+import { isChapterRead } from '../../features/chapters/chapters-screen-model';
 import { formatCount } from '../../utils/format';
 import { cx, Progress } from '../components/primitives';
 import './tools.css';
@@ -33,10 +34,10 @@ export default function UiNextOutlinePanel(props: ReaderOutlinePanelProps) {
           {filteredChapters.map((chapter) => {
             const current = chapter.id === currentChapterId;
             const saved = readChapter?.id === chapter.id;
-            const read = readChapter !== undefined && chapter.index < readChapter.index;
             const counts = props.annotationCounts.get(chapter.id);
             // Episodes still on the source open by saving them first; they have no length yet.
             const pending = props.pendingChapterIds?.has(chapter.id) ?? false;
+            const read = !pending && isChapterRead(chapter);
             return (
               <li
                 key={chapter.id}

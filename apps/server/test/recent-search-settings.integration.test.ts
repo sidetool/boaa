@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import { afterAll, describe, expect, test } from 'vitest';
 import { RemoteReaderRepository } from '../../../src/repositories/remote-reader-repository.js';
 import { RemoteApiClient } from '../../../src/services/remote/remote-api-client.js';
+import { migrateDatabase } from '../src/db/migrate.js';
 import { resetReaderDbForTests } from '../../../src/storage/reader-database.js';
 import type { ServerConfig } from '../src/config.js';
 import {
@@ -18,16 +19,17 @@ const harness = await startPostgresIntegrationHarness();
 
   test('survives a fresh server, client and browser store, including removal and clear', async () => {
     await withPostgresSchema(harness!, 'recent_search_settings', async (pool) => {
+      await migrateDatabase(pool);
       await pool.query(
-        'create table reader_settings (user_id text primary key, settings jsonb not null, updated_at timestamptz not null)',
-      );
-      await pool.query(
-        'create table sync_events (id text primary key, user_id text, device_id text, type text, book_id text, entity_id text, payload jsonb, revision jsonb, created_at timestamptz)',
+        "insert into users (id,email,display_name) values ('one','one@example.test','One'),('two','two@example.test','Two')",
       );
       const apps: ReturnType<typeof Fastify>[] = [];
       const start = async (userId = 'one') => {
         const app = Fastify();
         apps.push(app);
+        app.addHook('onRequest', async (request) => {
+          request.principal = { userId, role: 'member', authMethod: 'session' };
+        });
         await registerReaderStateRoutes(app, pool, { defaultUserId: userId } as ServerConfig);
         const address = await app.listen({ host: '127.0.0.1', port: 0 });
         const client = new RemoteApiClient(`${address}/api`);
@@ -88,5 +90,5 @@ const harness = await startPostgresIntegrationHarness();
         await resetReaderDbForTests();
       }
     });
-  });
+  }, 30_000);
 });

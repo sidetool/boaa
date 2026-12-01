@@ -58,7 +58,7 @@ export function useDiscoverySelection(scope: string, firstTab: string, sourceIds
     [scope, setQuickSourceState],
   );
   return {
-    selected,
+    selected: selected ?? firstTab,
     setSelected,
     quickSource: sourceIds.includes(savedQuickSource ?? '') ? savedQuickSource : undefined,
     setQuickSource,

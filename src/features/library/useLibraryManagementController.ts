@@ -16,6 +16,34 @@ import { readLibraryViewPreferences, saveLibraryViewPreferences } from './librar
 export type LibraryManagementPanel = { kind: 'shelves' } | { kind: 'metadata'; book: Novel };
 export type CoverDraftAction = { kind: 'keep' } | { kind: 'remove' } | { kind: 'replace'; input: BookCoverAssetInput };
 
+/** One shelf toggle from the book editor. Linked subscriptions keep their own shelf list. */
+export interface BookShelfEdit {
+  readonly shelfId: string;
+  readonly included: boolean;
+  /** The book's own catalog membership must change. */
+  readonly catalog: boolean;
+  /** Removes an assignment the book inherits from a linked subscription. */
+  readonly detachLinked?: () => Promise<void>;
+}
+
+export interface BookDetailsSaveResult {
+  readonly saved: boolean;
+  /** Shelves whose change did not apply; the editor keeps them selected for another attempt. */
+  readonly failedShelfIds: readonly string[];
+}
+
+export class LibraryShelfEditError extends Error {
+  constructor(shelfNames: readonly string[], detailsPending: boolean) {
+    const target = shelfNames.length === 1 ? `‘${shelfNames[0]}’ 책장` : `책장 ${shelfNames.length}개`;
+    super(
+      detailsPending
+        ? `${target}을 바꾸지 못해 작품 정보도 저장하지 않았어요. 고른 내용은 그대로 두었으니 다시 저장해 주세요.`
+        : `${target}을 바꾸지 못했어요. 고른 내용은 그대로 두었으니 다시 저장해 주세요.`,
+    );
+    this.name = 'LibraryShelfEditError';
+  }
+}
+
 export class LibraryMetadataEditConflictError extends Error {
   constructor() {
     super(
@@ -94,7 +122,7 @@ function metadataRevisionConflict(cause: unknown): boolean {
 }
 
 function libraryManagementError(cause: unknown): string {
-  if (cause instanceof LibraryMetadataEditConflictError) return cause.message;
+  if (cause instanceof LibraryMetadataEditConflictError || cause instanceof LibraryShelfEditError) return cause.message;
   if (cause instanceof Error && /metadata revision changed|metadata_revision_changed/iu.test(cause.message)) {
     return '다른 변경이 먼저 저장되었습니다. 최신 작품 정보를 불러온 뒤 다시 시도해 주세요.';
   }
@@ -131,7 +159,13 @@ export interface LibraryManagementController {
   setMembership(shelfId: string, bookId: string, included: boolean): Promise<void>;
   moveBookToShelf?(bookId: string, shelfId?: string): Promise<void>;
   renameBook?(book: Novel, title: string): Promise<void>;
-  saveBookDetails(book: Novel, patch: BookMetadataPatch, cover: CoverDraftAction): Promise<void>;
+  /** Applies shelf edits first; any failure keeps the editor open and leaves metadata unsaved. */
+  saveBookDetails(
+    book: Novel,
+    patch: BookMetadataPatch,
+    cover: CoverDraftAction,
+    shelfEdits?: readonly BookShelfEdit[],
+  ): Promise<BookDetailsSaveResult>;
   applyBatch(
     command: BatchLibraryCommand,
     books: readonly Novel[],
@@ -353,10 +387,33 @@ export function useLibraryManagementController(
           await input.refreshAfterMutation();
         });
       },
-      saveBookDetails: async (book, patch, cover) => {
-        if (!input.catalog || !input.assets) return;
+      saveBookDetails: async (book, patch, cover, shelfEdits = []) => {
+        let result: BookDetailsSaveResult = { saved: false, failedShelfIds: [] };
+        if (!input.catalog || !input.assets) return result;
         await run(async () => {
+          if (shelfEdits.length > 0) {
+            const failed: string[] = [];
+            for (const edit of shelfEdits) {
+              try {
+                if (edit.catalog) await input.catalog!.setShelfMembership(edit.shelfId, book.id, edit.included);
+                if (edit.detachLinked) await edit.detachLinked();
+              } catch {
+                failed.push(edit.shelfId);
+              }
+            }
+            await refresh();
+            if (failed.length > 0) {
+              await input.refreshAfterMutation().catch(() => undefined);
+              result = { saved: false, failedShelfIds: failed };
+              throw new LibraryShelfEditError(
+                failed.map((id) => shelves.find((shelf) => shelf.id === id)?.name ?? '이름 없는'),
+                Object.keys(patch).length > 0 || cover.kind !== 'keep',
+              );
+            }
+            if (Object.keys(patch).length === 0 && cover.kind === 'keep') await input.refreshAfterMutation();
+          }
           if (Object.keys(patch).length === 0 && cover.kind === 'keep') {
+            result = { saved: true, failedShelfIds: [] };
             setPanel(undefined);
             return;
           }
@@ -459,8 +516,10 @@ export function useLibraryManagementController(
           }
           await input.refreshNovels();
           await input.refreshAfterMutation();
+          result = { saved: true, failedShelfIds: [] };
           setPanel(undefined);
         }, '책 정보를 저장했습니다.');
+        return result;
       },
       applyBatch: async (command, books, external) => {
         if (selectedBookIds.size === 0 || busy) return undefined;

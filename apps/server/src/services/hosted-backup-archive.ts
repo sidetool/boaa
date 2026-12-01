@@ -5,6 +5,8 @@ import { openAsBlob } from 'node:fs';
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 import { verifiedBackupStream, hashBackupBlob } from './backup-streams.js';
+import { MAX_AUDIO_BYTES } from './audiobook-audio.js';
+import { parseBackupNarration, type BackupNarration } from './hosted-backup-narration.js';
 import { assertUploadDiskSpace } from './upload-file.js';
 import { hasSecretLikeKey } from '../providers/server-provider-settings.js';
 
@@ -15,7 +17,7 @@ export const MAX_HOSTED_BACKUP_UNCOMPRESSED_BYTES = 256 * 1024 ** 3;
 
 export const MAX_HOSTED_BACKUP_ARCHIVE_BYTES = 257 * 1024 ** 3;
 export const MAX_BACKUP_OBJECT_BYTES = 5 * 1024 ** 3;
-const MAX_JSON_BYTES = 64 * 1024 ** 2;
+export const MAX_JSON_BYTES = 64 * 1024 ** 2;
 const MAX_METADATA_BYTES = 256 * 1024 ** 2;
 const MAX_MANIFEST_BYTES = 16 * 1024 ** 2;
 
@@ -123,10 +125,12 @@ export interface HostedBookObjectRow extends Record<string, unknown> {
   readonly content_type: string;
   readonly size_bytes: number | string;
   readonly created_at: string | Date;
-  readonly asset_kind?: 'source' | 'source_part' | 'cover' | 'epub_resource' | 'document_page' | 'user_font';
+  readonly asset_kind?:
+    'source' | 'source_part' | 'cover' | 'epub_resource' | 'document_page' | 'user_font' | 'saved_audio';
 }
 
 export interface HostedBackupSnapshot {
+  readonly narration?: BackupNarration;
   readonly tables: ReadonlyMap<HostedBackupTableName, readonly Record<string, unknown>[]>;
   readonly objects: readonly HostedBookObjectRow[];
   readonly books: readonly HostedBackupBook[];
@@ -141,6 +145,7 @@ export interface HostedBackupStreamResult {
 }
 
 export interface ParsedHostedBackupArchive {
+  readonly narration?: BackupNarration;
   readonly manifest: HostedBackupManifestV1;
   readonly tables: ReadonlyMap<HostedBackupTableName, Record<string, unknown>[]>;
   readonly objects: readonly HostedBookObjectRow[];
@@ -227,6 +232,7 @@ export function createHostedBackupStream(
   for (const [table, rows] of snapshot.tables) assertSafeHostedTableRows(table, rows);
   const jsonEntries = Array.from(snapshot.tables, ([table, rows]) => serializedEntry(tablePath(table), rows));
   jsonEntries.push(serializedEntry(objectTablePath(), snapshot.objects));
+  if (snapshot.narration) jsonEntries.push(serializedEntry('hosted/narration.json', snapshot.narration));
   if (jsonEntries.length + snapshot.objects.length + 1 > MAX_HOSTED_BACKUP_ENTRIES)
     throw new Error('Hosted backup export entry count is outside the supported range');
   const assetBlobs = snapshot.objects.map(
@@ -425,6 +431,7 @@ export async function parseHostedBackupArchive(
     const tables = new Map<HostedBackupTableName, Record<string, unknown>[]>();
     const assetBlobs = new Map<string, Buffer | Blob>();
     let objects: HostedBookObjectRow[] = [];
+    let narration: BackupNarration | undefined;
     let metadataBytes = 0;
     for (const entry of entries) {
       options.signal?.throwIfAborted();
@@ -443,7 +450,8 @@ export async function parseHostedBackupArchive(
         if (asset.contentHash !== expected.contentHash || asset.byteLength !== expected.byteLength)
           throw new Error(`Backup asset metadata mismatch: ${entry.filename}`);
         const file = options.assetDirectory ? path.join(options.assetDirectory, `asset-${assetBlobs.size}`) : undefined;
-        assetBlobs.set(asset.storageKey, await extract(entry, MAX_BACKUP_OBJECT_BYTES, expected, file));
+        const limit = asset.storageKey.startsWith('saved-audio:') ? MAX_AUDIO_BYTES : MAX_BACKUP_OBJECT_BYTES;
+        assetBlobs.set(asset.storageKey, await extract(entry, limit, expected, file));
         continue;
       }
       metadataBytes += entry.uncompressedSize;
@@ -451,6 +459,8 @@ export async function parseHostedBackupArchive(
       const bytes = (await extract(entry, MAX_JSON_BYTES, expected)) as Buffer;
       if (entry.filename === objectTablePath()) {
         objects = recordArray(JSON.parse(bytes.toString('utf8')), 'Hosted book object table') as HostedBookObjectRow[];
+      } else if (entry.filename === 'hosted/narration.json') {
+        narration = parseBackupNarration(JSON.parse(bytes.toString('utf8')));
       } else if (entry.filename.startsWith('hosted/tables/') && entry.filename.endsWith('.json')) {
         const name = entry.filename.slice('hosted/tables/'.length, -'.json'.length) as HostedBackupTableName;
         if (!HOSTED_BACKUP_TABLES.includes(name))
@@ -481,6 +491,7 @@ export async function parseHostedBackupArchive(
     return {
       manifest,
       tables,
+      narration,
       objects,
       assetBlobs,
       archiveHash:

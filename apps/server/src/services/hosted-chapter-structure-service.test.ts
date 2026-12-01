@@ -66,8 +66,13 @@ function queryHandler(
   rowsByTable: Record<string, Record<string, unknown>[]> = {},
 ) {
   const calls: string[] = [];
-  const query = vi.fn(async (sql: string) => {
+  const query = vi.fn(async (sql: string, values: unknown[] = []) => {
     calls.push(sql);
+    const insert = sql.match(/insert into (?:chapters|paragraph_pages|paragraph_search)\s*\(([^)]+)\)/);
+    if (insert) {
+      const columns = insert[1]!.split(',').length;
+      return { rows: [], rowCount: values.length / columns };
+    }
     if (sql.includes('from chapter_structure_drafts') && draft) return { rows: [draft] };
     if (sql.includes('from chapter_structure_receipts') && receipt) return { rows: [receipt] };
     if (sql.includes('from library_books b') && sql.includes('join book_objects')) return { rows: [data.book] };

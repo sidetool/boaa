@@ -179,3 +179,52 @@ it.each(['available', 'imported'] as const)('passes work and episode titles for 
     act(() => renderer.unmount());
   }
 });
+
+it.each([
+  ['connected', 'account', true, 'resume'],
+  ['disconnected', 'account', true, 'saved series'],
+  ['connected', 'another-account', true, 'saved series'],
+  ['disconnected', 'account', false, 'nothing'],
+  ['connected', 'another-account', false, 'nothing'],
+] as const)('continues a streamed work while %s on %s (saved=%s) through its %s', (state, account, saved, expected) => {
+  const novel = { id: 'series', title: '저장한 연재', format: 'txt' } as unknown as import('../../domain/types').Novel;
+  const resumeCurrentWork = vi.fn(async () => undefined);
+  const base = controller();
+  let model!: ReturnType<typeof useSourceHubModel>;
+  function Probe(props: SourceHubScreenProps) {
+    model = useSourceHubModel(props);
+    return null;
+  }
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(
+      <Probe
+        controller={controller({
+          localSeriesNovel: saved ? novel : undefined,
+          localSeriesSourceId: base.activeSourceId,
+          canResumeCurrentWork: true,
+          currentWorkVisit: {
+            source: { connectorId: 'fixture.source', accountConnectionId: 'account', remoteId: 'episode' },
+            collectionRemoteId: 'work',
+            readingMode: 'stream',
+          } as import('../../external-sources/source-user-state').SourceReleasePreference,
+          resumeCurrentWork,
+          sources: [{ ...base.sources[0]!, connection: { state, accountConnectionId: account } }],
+        })}
+        library={library}
+        openSourceSettings={vi.fn()}
+      />,
+    );
+  });
+  try {
+    // The hero offers a read button only through primaryRead, a saved series or a resumable source.
+    expect(Boolean(model.primaryRead || model.seriesNovel || model.canResumeSource)).toBe(expected !== 'nothing');
+    expect(model.canResumeSource).toBe(expected === 'resume');
+    act(() => model.commands.continueReading());
+    expect(resumeCurrentWork).toHaveBeenCalledTimes(expected === 'resume' ? 1 : 0);
+    expect(library.actions.books.continueReading).toHaveBeenCalledTimes(expected === 'saved series' ? 1 : 0);
+  } finally {
+    act(() => renderer.unmount());
+    vi.mocked(library.actions.books.continueReading).mockClear();
+  }
+});

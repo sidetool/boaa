@@ -6,6 +6,7 @@ import { buildChapterListModel } from '../../features/chapters/chapters-screen-m
 import { testChapter } from '../../features/book-workspace/book-workspace-test-fixtures';
 import { buildLibraryBookView } from '../../features/library/library-screen-model';
 import { rememberNavigationViewState } from '../../features/navigation/navigation-view-state';
+import { historyLayers, reopenHistoryLayer } from '../../features/navigation/history-layers';
 import { novel } from '../test-fixtures';
 import { UiNextChaptersScreen } from './UiNextChaptersScreen';
 
@@ -434,6 +435,26 @@ describe('chapter action sheet', () => {
     await clickAsync(button(chapterMenu(root), label));
     expect(props.actions.chapterList.markRead).toHaveBeenCalledExactlyOnceWith(chapter, previous);
     expect(root.findAllByProps({ role: 'dialog' })).toHaveLength(0);
+  });
+
+  it('lets browser Back close the detail menu and the chapter menu', () => {
+    const { root, props } = mount();
+    more(root, props);
+    expect(historyLayers().map((layer) => layer.id)).toEqual(['detail-more']);
+    act(() => historyLayers()[0].dismiss());
+    expect(root.findAllByProps({ role: 'dialog' })).toHaveLength(0);
+    expect(historyLayers()).toEqual([]);
+    act(() => expect(reopenHistoryLayer('detail-more')).toBe(true));
+    expect(root.findByProps({ role: 'dialog', 'aria-label': props.model.book.novel.title })).toBeTruthy();
+    act(() => historyLayers()[0].dismiss());
+    chapterMenu(root, '1화 제목');
+    expect(historyLayers().map((layer) => layer.id)).toEqual(['chapter-menu']);
+    act(() => historyLayers()[0].dismiss());
+    expect(root.findAllByProps({ role: 'dialog' })).toHaveLength(0);
+    expect(historyLayers()).toEqual([]);
+    // Forward reopens the menu of the same chapter.
+    act(() => expect(reopenHistoryLayer('chapter-menu')).toBe(true));
+    expect(root.findByProps({ role: 'dialog' }).props['aria-label']).toContain('1화 제목');
   });
 
   it('marks an already read chapter unread individually', async () => {

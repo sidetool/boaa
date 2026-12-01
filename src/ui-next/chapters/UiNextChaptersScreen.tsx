@@ -23,6 +23,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { Chapter, Novel } from '../../domain/types';
 import { useNavigationScroll } from '../../features/navigation/navigation-view-state';
+import { useHistoryLayer } from '../../features/navigation/history-layers';
 import { useReadingChapterPage } from '../../features/chapters/use-reading-chapter-page';
 import { paginateChapterRows, type ChapterListRowModel } from '../../features/chapters/chapters-screen-model';
 import type { ChaptersScreenProps } from '../../features/chapters/chapters-screen-contract';
@@ -279,6 +280,21 @@ function ChapterList({ model, actions }: ChaptersScreenProps) {
     if (controls.current.split('\0')[0] === model.book.novel.id && controls.current !== next) setPage(1);
     controls.current = next;
   }, [model.book.novel.id, model.query, model.readFilter, model.sort, setPage]);
+  // Back closes the chapter menu even while its save finishes; Forward reopens it for the same chapter.
+  const lastMenu = useRef<string>();
+  useEffect(() => {
+    if (menu) lastMenu.current = menu.chapter.id;
+  }, [menu]);
+  useHistoryLayer(
+    'chapter-menu',
+    Boolean(menu),
+    () => setMenu(null),
+    () => {
+      const row = rows.find((candidate) => candidate.chapter.id === lastMenu.current);
+      if (row) setMenu(row);
+      return Boolean(row);
+    },
+  );
   const canMenu = Boolean(actions.chapterList.markRead || actions.chapterList.rename);
   const filtered = Boolean(model.query.trim()) || model.readFilter !== 'all';
 
@@ -423,6 +439,12 @@ export function UiNextChaptersScreen({ model, actions }: ChaptersScreenProps) {
   const [tab, setTab] = useState<'chapters' | 'info'>('chapters');
   const [moreOpen, setMoreOpen] = useState(false);
   useNavigationScroll(scrollRef, `ui-next-chapters:${model.book.novel.id}`);
+  useHistoryLayer(
+    'detail-more',
+    moreOpen,
+    () => setMoreOpen(false),
+    () => setMoreOpen(true),
+  );
 
   const { book, summary } = model;
   const { novel } = book;

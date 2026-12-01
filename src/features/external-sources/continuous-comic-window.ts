@@ -3,7 +3,7 @@ import type { SourceStreamBuffer } from '../../external-sources/source-stream-bu
 import type { SourceStreamSession } from '../../external-sources/source-stream';
 import type { SourceStreamEpisode } from './SourceStreamReader';
 import { sourceStreamDocument } from './source-stream-document';
-import { stableId } from '../../domain/hash';
+import { legacySourceIdentity } from '../../domain/legacy-source-identity';
 
 type Projection = ReturnType<typeof sourceStreamDocument>;
 interface Entry {
@@ -67,7 +67,7 @@ export class ContinuousComicWindow {
   }
   private create(episode: SourceStreamEpisode, count: number, workTitle?: string): Entry {
     const projection = sourceStreamDocument(
-      stableId('source_stream', episode.historyKey),
+      legacySourceIdentity.comicStream(episode.historyKey),
       episode.title,
       {
         pageCount: count,

@@ -87,13 +87,13 @@ Python/runtime 및 릴리스 검사는 각각 `python3 -m unittest discover -s s
 
 | 후보                                                | 근거와 다음 조치                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `legacy-hash-import-guard.test.ts`의 고정 허용 목록 | 운영 기준에서 7개 추가 import로 이미 실패한다. 해당 사용이 기존 식별자 호환성인지 검토해야 한다. 허용 목록을 무작정 늘리거나 검사를 지우지 않았다. 목록 전체 동일성은 레거시 의존성을 줄여도 실패하므로 향후에는 허용되지 않은 추가만 막는 방식이 적합하다.                                                     |
+| `legacy-hash-import-guard.test.ts`의 고정 허용 목록 | 로컬 연재 아카이브와 스트리밍 읽기 기록에 저장되는 기존 키 생성은 `src/domain/legacy-source-identity.ts`에 모았다. 검사는 앱의 상대 경로와 공유 패키지 경로를 모두 확인한다. 신규 식별자에는 `persistentId128`, 내용 무결성에는 `integrityHash`를 사용한다.                                                     |
 | SQL 원문 검증 테스트                                | `fixed-document-*`, `speaker-workflow-lineage`, `self-host-auth`, `voice-casting` 등은 SQL 문자열에 결합되어 있다. 제약 조건·데이터 이행을 실제 PostgreSQL로 확인하는 테스트와 항목별 대응표를 만든 뒤 중복만 합친다. DB 없는 환경에서 제공하는 신호가 있어 일괄 삭제하지 않았다.                               |
 | 리더 CSS 문자열 assertion                           | `reader-hot-path.test.tsx` 마지막 이미지 크기 검사는 CSS 표현에 결합되어 있다. 실제 이미지·페이지 넘김 기하 검증으로 대체할 때 기존 회귀 조건을 이전해야 한다. 이번에는 유지했다.                                                                                                                               |
 | 리더 성능 사전 계약의 문자열 검사                   | 현재 연결 오류는 고쳤지만 소스 표현에 결합된 방식은 남아 있다. 실제 성능 게이트의 import 취소, worker 사용, 저장, 가상화, 검색 제한 측정과 대응시킨 뒤 중복 문자열 검사를 줄인다.                                                                                                                               |
 | Quality의 선택 실행 범위                            | 자동 Quality는 Vitest 전체가 아닌 선택한 파일의 합집합이다. `pnpm test`나 수동 Full checks가 모든 독립 검사까지 실행한다는 의미는 아니다. 새 회귀 테스트를 추가할 때 해당 CI 선택에 들어가는지 `--list`로 확인한다. 기존 QuickJS/SDK/CLI 검사는 수동 Full checks에는 있지만 자동 Quality에는 직접 연결되어 있지 않다. |
 
-FNV 허용 목록에 없던 기존 7개 경로: `SourceStreamReader.tsx`, `SourceTextStreamReader.tsx`, `continuous-comic-window.ts`, `source-text-document.ts`, `source-work-reading-time.ts` (`src/features/external-sources/`), `local-document-series-import.ts`, `local-series-import.ts` (`src/features/import/`). 운영 코드 변경 없이 발견 사실만 남겼다.
+연재·스트리밍 호환성 검사는 기존 버전이 만든 식별자 값으로 대조한다. 회차 파일명 정규화, 기존 단권의 연재 편입, 본문 문단 위치, 계정별 읽기 시간 키를 포함한다.
 
 ## 최초 정리의 검증 결과와 한계
 
@@ -104,7 +104,7 @@ FNV 허용 목록에 없던 기존 7개 경로: `SourceStreamReader.tsx`, `Sourc
 - Full checks YAML을 구조적으로 비교: 실제 5개 작업과 47개 단계가 동일하며 삭제된 selector 테스트 명령만 제외.
 - 변경 파일의 형식과 ESLint 검사 수행.
 
-최초 정리에서 전체 965개 Vitest, 실제 브라우저 성능 측정, Docker E2E, Windows/Rust 빌드를 모두 실행하지는 않았다. 기존 FNV 검사 실패는 위 표에 별도 기록했으며 실패를 숨기기 위한 제외나 허용 목록 변경은 하지 않았다. 당시 `cpu-features`/`ssh2`의 미정 build 정책으로 설치가 실패했지만, 후속 운영 검증에서 위의 명시적 차단 정책과 격리 설치·SFTP 검증으로 해결했다. 이후 실환경 검증 범위는 감사 보고서를 따른다.
+최초 정리에서 전체 965개 Vitest, 실제 브라우저 성능 측정, Docker E2E, Windows/Rust 빌드를 모두 실행하지는 않았다. 당시 실패했던 FNV 경계 검사는 이후 기존 연재·스트리밍 식별자의 호환성을 고정하면서 수정했다. 당시 `cpu-features`/`ssh2`의 미정 build 정책으로 설치가 실패했지만, 후속 운영 검증에서 위의 명시적 차단 정책과 격리 설치·SFTP 검증으로 해결했다. 이후 실환경 검증 범위는 감사 보고서를 따른다.
 
 
 ## 관리형 배포의 요청 종료 회귀

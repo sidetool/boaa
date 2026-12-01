@@ -4,6 +4,7 @@ import type { ExternalCatalogCachePage, ExternalItemPage, ExternalItemSummary } 
 import { cachePageId, storedSourcePage } from '../../external-sources/cached-page';
 import { useSourceReaderCatalog } from './use-source-reader-catalog';
 import { useSourceStreamNavigation } from './use-source-stream-navigation';
+import { MissingCatalogChapterError } from '../reader/missing-catalog-chapter';
 import type {
   ExternalSourceController,
   ExternalSourceItemView,
@@ -220,6 +221,73 @@ describe('complete catalog for streamed reader navigation', () => {
       await h.dispose();
     }
   });
+  it('retries an empty catalog for the observed text episode, then distinguishes a missing origin from the end', async () => {
+    const h = await harness({
+      read: async () => {
+        throw new Error('offline');
+      },
+    });
+    const neighbor = (remoteId: string) => h.navigation.resolveNeighbor(remoteId, 1, new AbortController().signal);
+    try {
+      expect(h.navigation.canNavigateFrom('work-2', 1)).toBe(true);
+      let failure!: Promise<unknown>;
+      await act(async () => {
+        failure = neighbor('work-2').catch((error: unknown) => error);
+      });
+      expect(await failure).toEqual(new Error('offline'));
+      expect(h.read).toHaveBeenCalledTimes(2);
+      h.read.mockResolvedValue({ items: [release(3), release(1), release(2)] });
+      let next!: ReturnType<typeof neighbor>;
+      await act(async () => {
+        next = neighbor('work-2');
+      });
+      await expect(next).resolves.toMatchObject({ key: release(3).key });
+      expect(h.read).toHaveBeenCalledTimes(3);
+      expect(h.open).not.toHaveBeenCalled();
+      expect(h.navigation.canNavigateFrom('work-3', 1)).toBe(false);
+      await act(async () => {
+        next = neighbor('work-3');
+      });
+      await expect(next).resolves.toBeUndefined();
+      expect(h.navigation.canNavigateFrom('removed-episode', 1)).toBe(true);
+      await act(async () => {
+        failure = neighbor('removed-episode').catch((error: unknown) => error);
+      });
+      expect(await failure).toBeInstanceOf(MissingCatalogChapterError);
+    } finally {
+      await h.dispose();
+    }
+  });
+  it.each(['finish', 'cancel', 'switch work'] as const)(
+    'waits for the complete text catalog until %s',
+    async (action) => {
+      const page = deferred<ExternalItemPage>();
+      const h = await harness({ read: () => page.promise });
+      const abort = new AbortController();
+      try {
+        let result!: Promise<ExternalSourceItemView | undefined | Error>;
+        await act(async () => {
+          result = h.navigation.resolveNeighbor('work-2', -1, abort.signal).catch((error: Error) => error);
+        });
+        if (action === 'switch work') {
+          h.read.mockResolvedValue({ items: [release(1, 'other'), release(2, 'other')] });
+          await h.update({ item: release(1, 'other') });
+        } else if (action === 'cancel') {
+          await act(async () => abort.abort());
+        }
+        await act(async () => page.resolve({ items: [release(3), release(2), release(1)] }));
+        if (action === 'finish') {
+          await expect(result).resolves.toMatchObject({ key: release(1).key });
+          expect(h.read).toHaveBeenCalledOnce();
+        } else {
+          await expect(result).resolves.toBeInstanceOf(Error);
+        }
+        expect(h.open).not.toHaveBeenCalled();
+      } finally {
+        await h.dispose();
+      }
+    },
+  );
   it('ignores a late result after changing works and does not save it into the new work cache', async () => {
     const remote = deferred<ExternalItemPage>();
     const h = await harness({ read: () => remote.promise });

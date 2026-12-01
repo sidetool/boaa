@@ -8,6 +8,7 @@ import { ReaderScreenHandle, type ReaderScreenModel } from './reader-screen-cont
 import { useStableDocumentShortcuts } from './use-stable-document-shortcuts';
 import { dispatchAndroidBackEscape } from '../../platform/android/app-navigation';
 import ReaderScreen from './ReaderScreen';
+import { historyLayers, reopenHistoryLayer } from '../navigation/history-layers';
 
 const mocks = vi.hoisted(() => ({
   enabled: true,
@@ -109,7 +110,7 @@ function mount(model: ReaderScreenModel) {
 }
 
 describe('reader search dismissal and destination navigation', () => {
-  it.each(['toolbar', 'results', 'escape', 'back', 'document-escape'] as const)(
+  it.each(['toolbar', 'results', 'escape', 'back', 'browser-back', 'document-escape'] as const)(
     'closes the mobile search and clears results through %s',
     async (path) => {
       const { root } = mount(fixture());
@@ -119,8 +120,10 @@ describe('reader search dismissal and destination navigation', () => {
         await vi.advanceTimersByTimeAsync(200);
       });
       expect(root.findAllByType(ReaderSearchResults)).toHaveLength(1);
+      expect(historyLayers().map((layer) => layer.id)).toEqual(['reader-search']);
       act(() => {
-        if (path === 'toolbar') root.findByType(ReaderChrome).props.onMobileSearchOpenChanged(false);
+        if (path === 'browser-back') historyLayers()[0].dismiss();
+        else if (path === 'toolbar') root.findByType(ReaderChrome).props.onMobileSearchOpenChanged(false);
         else if (path === 'results') root.findByProps({ 'aria-label': '본문 검색 닫기' }).props.onClick();
         else if (path === 'escape')
           root.findByType(ReaderChrome).props.search.handleInputKeyDown({ key: 'Escape', preventDefault: vi.fn() });
@@ -144,8 +147,19 @@ describe('reader search dismissal and destination navigation', () => {
       expect(root.findByType(ReaderChrome).props.mobileSearchOpen).toBe(false);
       expect(root.findAllByType(ReaderSearchResults)).toHaveLength(0);
       expect(mocks.viewportRender).toHaveBeenLastCalledWith('');
+      expect(historyLayers()).toEqual([]);
     },
   );
+  it('lets browser Back close the reader overflow menu', () => {
+    const { root } = mount(fixture());
+    act(() => root.findByType(ReaderChrome).props.onOverflowOpenChanged(true));
+    expect(historyLayers().map((layer) => layer.id)).toEqual(['reader-more']);
+    act(() => historyLayers()[0].dismiss());
+    expect(root.findByType(ReaderChrome).props.overflowOpen).toBe(false);
+    expect(historyLayers()).toEqual([]);
+    act(() => expect(reopenHistoryLayer('reader-more')).toBe(true));
+    expect(root.findByType(ReaderChrome).props.overflowOpen).toBe(true);
+  });
   it('jumps directly to the match index without rerendering the body for a cursor change', async () => {
     const { root } = mount({ ...fixture(), ttsPlaybackState: 'playing' });
     act(() => root.findByType(ReaderChrome).props.search.setQuery('needle'));

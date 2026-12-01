@@ -275,6 +275,9 @@ export interface UseExternalSourceControllerOptions {
   readonly libraryRevision?: number;
   listNovels(options?: { includeTrash?: boolean }): Promise<Novel[]>;
   listChapters(novelId: string): Promise<Chapter[]>;
+  captureChapterReadBaseline?(
+    novelId: string,
+  ): import('../book-workspace/book-workspace-contract').ChapterReadBaseline | undefined;
   getNovel(id: string): Promise<Novel | undefined>;
   openNovel(
     novel: Novel,
@@ -282,6 +285,7 @@ export interface UseExternalSourceControllerOptions {
       readonly documentSectionId?: string;
       readonly documentSectionTitle?: string;
       readonly chapters?: Chapter[];
+      readonly readBaseline?: import('../book-workspace/book-workspace-contract').ChapterReadBaseline;
       readonly readerOptions?: import('../reader/reader-screen-contract').OpenReaderChapterOptions;
     },
   ): void | Promise<void>;

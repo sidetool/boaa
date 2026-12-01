@@ -23,20 +23,30 @@ describe('BOAA session cookie upgrade', () => {
     expect(migratedSessionCookies(request('boaa_session=new; moya_session=old'))).toBeUndefined();
     expect(clearedSessionCookies(request(''))).toHaveLength(2);
   });
-  it('migrates only authenticated requests and performs the upgrade once', async () => {
+  it('accepts authenticated legacy and canonical cookies with the current session context', async () => {
     const app = Fastify();
+    const account = { userId: 'owner', role: 'admin', sessionContext: 'saved-context' };
     const service = {
-      authenticateSession: async (token?: string) => (token === 'saved' ? { id: 'owner' } : undefined),
+      authenticateSession: async (token?: string) => (token === 'saved' ? account : undefined),
       setupRequired: async () => false,
     } as unknown as SelfHostAuthService;
     await registerAuthHook(app, loadConfig({ SERVER_EXPOSURE: 'loopback' }), service);
     app.get('/api/example', async () => ({ ok: true }));
     try {
-      const old = await app.inject({ url: '/api/example', headers: { cookie: 'moya_session=saved' } });
-      expect(old.statusCode).toBe(200);
-      expect(old.headers['set-cookie']).toHaveLength(2);
-      const upgraded = await app.inject({ url: '/api/example', headers: { cookie: 'boaa_session=saved' } });
-      expect(upgraded.headers['set-cookie']).toBeUndefined();
+      for (const cookie of ['moya_session=saved', 'boaa_session=saved']) {
+        const response = await app.inject({
+          url: '/api/example',
+          headers: { cookie, 'x-boaa-session-context': account.sessionContext },
+        });
+        expect(response.statusCode).toBe(200);
+        expect(response.headers['set-cookie']).toBeUndefined();
+      }
+      const stale = await app.inject({
+        url: '/api/example',
+        headers: { cookie: 'moya_session=saved', 'x-boaa-session-context': 'stale' },
+      });
+      expect(stale.statusCode).toBe(409);
+      expect(stale.headers['set-cookie']).toBeUndefined();
       const invalid = await app.inject({
         url: '/api/example',
         headers: { cookie: 'boaa_session=invalid; moya_session=saved' },
@@ -47,26 +57,31 @@ describe('BOAA session cookie upgrade', () => {
       await app.close();
     }
   });
-  it('revokes both sessions and clears both names on logout', async () => {
+  it('revokes both sessions on logout without expiring a newer cookie in another tab', async () => {
     const app = Fastify();
     const logout = vi.fn(async () => undefined);
+    const authenticateSession = vi.fn(async (token?: string) =>
+      token === 'new' ? { userId: 'owner', role: 'admin', sessionContext: 'new-context' } : undefined,
+    );
     await registerSelfHostAuthRoutes(
       app,
-      { logout } as unknown as SelfHostAuthService,
+      { logout, authenticateSession } as unknown as SelfHostAuthService,
       loadConfig({ SERVER_EXPOSURE: 'loopback' }),
     );
     try {
       const response = await app.inject({
         method: 'POST',
         url: '/api/auth/logout',
-        headers: { cookie: 'boaa_session=new; moya_session=old' },
+        headers: {
+          cookie: 'boaa_session=new; moya_session=old',
+          origin: 'http://localhost:80',
+          'x-boaa-session-context': 'new-context',
+        },
       });
       expect(response.statusCode).toBe(200);
       expect(logout.mock.calls).toEqual([['new'], ['old']]);
-      expect(response.headers['set-cookie']).toHaveLength(2);
-      expect(
-        (response.headers['set-cookie'] as unknown as string[]).every((cookie) => cookie.includes('Max-Age=0')),
-      ).toBe(true);
+      expect(authenticateSession).toHaveBeenCalledWith('new');
+      expect(response.headers['set-cookie']).toBeUndefined();
     } finally {
       await app.close();
     }

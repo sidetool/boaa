@@ -105,7 +105,7 @@ store의 `device-reader-settings:v1:<scope>` 레코드를 관리합니다. 스�
 - `Novel.deletedAt`, `deletedByDeviceId`, and `metadataRevision` represent soft-delete lifecycle. Normal
   catalog queries exclude deleted books. Restore only clears lifecycle metadata; purge alone cascades child
   rows and asset refs, deleting a physical Blob only when no logical asset references it.
-- Source assets and trash state are durable user data. They are backup/sync inputs, unlike generated audio,
+- Source assets and trash state are durable user data. They are backup/sync inputs, unlike transient TTS playback audio,
   search indexes, and pagination caches.
 - PostgreSQL 0017 adds `metadata_revision`, `deleted_at`, and `deleted_by_device_id` to `library_books` with
   partial active/trash indexes. Existing `book_objects` remain the physical source store and active content
@@ -118,8 +118,16 @@ store의 `device-reader-settings:v1:<scope>` 레코드를 관리합니다. 스�
   content-addressed physical source Blobs.
 - Hosted backups serialize allowlisted book/user tables plus referenced `book_objects` bytes. Export snapshots the
   database at repeatable-read, streams ZIP entries without assembling the final archive in the browser, and restore
-  applies skip/replace/copy in one PostgreSQL transaction. Provider secrets, request/job logs, generated audio and
-  derived indexes remain excluded.
+  applies skip/replace/copy in one PostgreSQL transaction. The optional `hosted/narration.json` entry carries saved
+  audiobook plans, progress and book-scoped speaker settings, assignments and analysis. Each ready item has a separate
+  size- and SHA-256-verified audio asset. Playback after restore uses those bytes. Unfinished generation is paused.
+  Older readers reject this supplemental entry. Archives without it still restore on a current server.
+  Narration metadata uses the existing 64 MiB JSON-entry limit. Audio is transferred one recording segment at a time
+  under the normal 16 MiB segment and 20 GiB account limits.
+- Replacing a book requires the archive to cover its existing saved recordings and pinned speaker voices. An older or
+  incomplete archive can still be restored as a separate copy. Restore writes audio under fresh IDs before committing
+  the database transaction. A failed restore keeps the original recordings and the worker can reclaim interrupted
+  writes. Provider credentials, transient TTS cache files, request logs and derived search indexes stay outside the ZIP.
 - Hosted browser backup downloads use short-lived single-use URLs after authenticated issuance. Restore uploads and
   binary extraction use request-owned disk files rather than archive-sized RAM buffers; inspected files are retained
   for 30 minutes and reused for restore. After a restore commits, its file selection is consumed. If refreshing the library fails, the retry action reloads the catalog. See the [resource limits and verification](../operations/docker-compose-deployment.md).

@@ -16,6 +16,7 @@ export interface BackupFeatureController {
   readonly progress?: TaskProgress;
   readonly operation?: 'export' | 'inspect' | 'restore';
   readonly available: boolean;
+  readonly scope: 'device' | 'server';
   readonly inspection?: BackupInspection;
   readonly defaultResolution: BackupConflictResolution;
   readonly conflictResolutions: Readonly<Record<string, BackupConflictResolution>>;
@@ -274,6 +275,7 @@ export function useBackupController(options: UseBackupControllerOptions): Backup
     progress,
     operation,
     available: Boolean(options.repository),
+    scope: options.repository?.scope ?? 'device',
     inspection,
     defaultResolution,
     conflictResolutions,

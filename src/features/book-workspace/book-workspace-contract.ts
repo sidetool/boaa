@@ -90,10 +90,18 @@ export interface BookWorkspaceCatalogPort {
   emptyTrash(): Promise<number>;
 }
 
+export interface ChapterReadBaseline {
+  readonly session: number;
+  readonly novelId: string;
+  readonly contentRevisionId?: string;
+  readonly chapters: readonly Chapter[];
+}
+
 export interface BookWorkspaceReaderOpenOptions {
   /** Cancels only this navigation, including its eventual chapter commit. */
   readonly navigationSignal?: AbortSignal;
   readonly chapters?: Chapter[];
+  readonly readBaseline?: ChapterReadBaseline;
   readonly restore?: boolean;
   readonly novel?: Novel;
   readonly position?: ReadingPosition;

@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, rename, rm, statfs, readdir } from 'node:fs/promises';
+import { mkdir, open, writeFile, rename, rm, statfs, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type pg from 'pg';
+
+export const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
+export const AUDIOBOOK_QUOTA_BYTES = 20 * 1024 ** 3;
 
 export interface SavedAudio {
   data: Buffer;
@@ -15,11 +18,42 @@ export class AudiobookAudioStore {
       throw new Error('invalid_audio_identity');
     return path.join(this.directory, id, `${ordinal}.audio`);
   }
+  /** Read the bounded envelope header without buffering an entire library for a ZIP manifest. */
+  async metadata(id: string, ordinal: number) {
+    const handle = await open(this.location(id, ordinal), 'r');
+    try {
+      const size = (await handle.stat()).size;
+      const header = Buffer.alloc(2049);
+      const { bytesRead } = await handle.read(header, 0, header.length, 0);
+      const end = header.subarray(0, bytesRead).indexOf(10);
+      if (end < 1 || end > 2048) throw new Error('Invalid saved audio header');
+      const meta = JSON.parse(header.subarray(0, end).toString('utf8'));
+      const bytes = size - end - 1;
+      if (
+        bytes <= 0 ||
+        bytes > MAX_AUDIO_BYTES ||
+        !/^audio\/[a-zA-Z0-9.+-]+$/.test(meta.contentType) ||
+        typeof meta.key !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(meta.sha256)
+      )
+        throw new Error('Invalid saved audio metadata');
+      return { bytes, contentType: String(meta.contentType), key: meta.key as string, hash: `sha256:${meta.sha256}` };
+    } finally {
+      await handle.close();
+    }
+  }
   async get(id: string, ordinal: number): Promise<SavedAudio | undefined> {
     try {
-      const buffer = await readFile(this.location(id, ordinal));
+      const file = await open(this.location(id, ordinal), 'r');
+      let buffer: Buffer;
+      try {
+        if ((await file.stat()).size > MAX_AUDIO_BYTES + 2049) return;
+        buffer = await file.readFile();
+      } finally {
+        await file.close();
+      }
       const end = buffer.indexOf(10);
-      if (end < 1 || end > 2048 || buffer.length > 17 * 1024 * 1024) return;
+      if (end < 1 || end > 2048) return;
       const meta = JSON.parse(buffer.subarray(0, end).toString('utf8'));
       const data = buffer.subarray(end + 1);
       if (
@@ -37,7 +71,7 @@ export class AudiobookAudioStore {
   async put(id: string, ordinal: number, audio: SavedAudio) {
     if (
       !audio.data.length ||
-      audio.data.length > 16 * 1024 * 1024 ||
+      audio.data.length > MAX_AUDIO_BYTES ||
       !/^audio\/[a-zA-Z0-9.+-]+$/.test(audio.contentType)
     )
       throw new Error('invalid_saved_audio');
@@ -53,6 +87,7 @@ export class AudiobookAudioStore {
       key: audio.key,
       sha256: createHash('sha256').update(audio.data).digest('hex'),
     });
+    if (Buffer.byteLength(metadata) > 2048) throw new Error('invalid_saved_audio');
     const temporary = destination + '.' + randomUUID() + '.tmp';
     try {
       await writeFile(temporary, Buffer.concat([Buffer.from(metadata + '\n'), audio.data]), { mode: 0o600 });
@@ -71,6 +106,20 @@ export class AudiobookAudioStore {
         .map((entry) => entry.name);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    }
+  }
+  /** Restore publishes files and database rows together; skip its directories until that transaction closes. */
+  async removeIfOrphan(client: pg.PoolClient, id: string) {
+    await client.query('begin');
+    try {
+      const key = `audiobook-restore:${id}`;
+      const lock = await client.query('select pg_try_advisory_xact_lock(hashtextextended($1,0)) as locked', [key]);
+      if (lock.rows[0].locked && !(await client.query('select 1 from saved_audiobooks where id=$1', [id])).rowCount)
+        await this.remove(id);
+      await client.query('commit');
+    } catch (error) {
+      await client.query('rollback');
       throw error;
     }
   }

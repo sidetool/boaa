@@ -1,6 +1,7 @@
 import { BlobReader, BlobWriter, ZipReader, type FileEntry } from '@zip.js/zip.js';
 import type { Chapter, Novel } from '../../domain/types';
-import { sha256, stableId } from '../../domain/hash';
+import { sha256 } from '@boaa/text-core/hash';
+import { legacySourceIdentity } from '../../domain/legacy-source-identity';
 import {
   normalizeSerialWorkKey,
   parseSerialReleaseName,
@@ -232,7 +233,7 @@ export async function inspectLocalSeriesImport(
     const contentHash = await sha256(await file.arrayBuffer());
     const releaseKey = parsed.releaseKey ?? unknownReleaseKey(parsed);
     releases.push({
-      id: stableId('local_series_release', `${normalizeSerialWorkKey(commonTitle)}:${releaseKey}`, 20),
+      id: legacySourceIdentity.imageRelease(normalizeSerialWorkKey(commonTitle), releaseKey),
       file,
       originalName: file.name,
       parsed,
@@ -369,7 +370,7 @@ export async function buildLocalSeriesImportFile(
           {
             remoteId:
               plan.incrementalAppend && plan.targetNovel
-                ? stableId('local_series_release', `${plan.targetNovel.id}:${release.releaseKey}`, 20)
+                ? legacySourceIdentity.imageRelease(plan.targetNovel.id, release.releaseKey)
                 : release.id,
             release: {
               title: release.parsed.releaseTitle,
@@ -391,10 +392,9 @@ export async function buildLocalSeriesImportFile(
       ? (() => {
           const parsed = parseSerialReleaseName(plan.targetNovel!.sourceFileName, plan.targetNovel!.title);
           return {
-            remoteId: stableId(
-              'local_series_release',
-              `${workKey}:${parsed.releaseKey ?? `title:${normalizeSerialWorkKey(parsed.releaseTitle)}`}`,
-              20,
+            remoteId: legacySourceIdentity.imageRelease(
+              workKey,
+              parsed.releaseKey ?? `title:${normalizeSerialWorkKey(parsed.releaseTitle)}`,
             ),
             release: {
               title: parsed.releaseTitle,
@@ -408,7 +408,7 @@ export async function buildLocalSeriesImportFile(
       : undefined;
   return buildSeriesImageArchive({
     collection: {
-      remoteId: plan.existingManifest?.collection.remoteId ?? stableId('local_series', workKey, 20),
+      remoteId: plan.existingManifest?.collection.remoteId ?? legacySourceIdentity.imageSeries(workKey),
       title: plan.targetNovel?.title ?? plan.inspection.workTitle,
       author: plan.targetNovel?.author,
       description: plan.targetNovel?.description,

@@ -142,6 +142,10 @@ describe('hosted speaker attribution persistence', () => {
 
     expect(await getHostedSpeakerSourceManifest(db, 'user_1', 'content_revision_1')).toEqual(manifest);
     expect(manifest.status).toBe('review_required');
-    expect((await loadMigrations()).at(-1)?.fileName).toBe('0041_exact_chapter_read_compatibility.sql');
+    const migrations = await loadMigrations();
+    expect(migrations.map((migration) => migration.version)).toEqual(migrations.map((_, index) => index + 1));
+    expect(migrations).toContainEqual(
+      expect.objectContaining({ version: 22, fileName: '0022_speaker_attribution_pipeline.sql' }),
+    );
   });
 });

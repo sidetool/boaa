@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { Chapter, Novel, Paragraph } from '../../domain/types';
 import type { ReaderBodyRepository } from '../../repositories/reader-repository';
 import { clamp } from '../../utils/format';
-import type { ReaderLocationSnapshot } from './reader-screen-contract';
+import type { ReaderLocationSnapshot, ReaderScreenActions } from './reader-screen-contract';
 import {
   DebouncedProgressPersistence,
   RafProgressPublisher,
@@ -31,6 +31,7 @@ export interface ReaderProgressOptions {
   readonly getVisibleParagraph: () => { index?: number; paragraph?: Paragraph; offsetInParagraph?: number };
   readonly onVisualLocation: (location: ReaderLocationSnapshot) => void;
   readonly onLocationCommitted: (location: ReaderLocationSnapshot, bookProgress: number, updatedAt: string) => void;
+  readonly onSupersededChapterRead?: ReaderScreenActions['chapterRead'];
   readonly onPersistenceFailed: (error: unknown) => void;
 }
 
@@ -50,6 +51,7 @@ interface PendingReaderPosition {
   readonly ownerEpoch: number;
   readonly updatedAt: string;
   readonly onLocationCommitted: ReaderProgressOptions['onLocationCommitted'];
+  readonly onSupersededChapterRead?: ReaderProgressOptions['onSupersededChapterRead'];
   readonly onPersistenceFailed: ReaderProgressOptions['onPersistenceFailed'];
 }
 
@@ -72,6 +74,13 @@ export function useReaderPositionPersistence(
   optionsRef.current = options;
   const generationRef = useRef(0);
   const ownerEpochRef = useRef(0);
+  const repositoryOwner = options.positionPersistence ?? options.repository;
+  useLayoutEffect(
+    () => () => {
+      generationRef.current += 1;
+    },
+    [repositoryOwner, options.novel.id, options.novel.activeContentRevisionId],
+  );
   const scheduledChapter = useRef<string>();
   const persistenceRef = useRef<DebouncedProgressPersistence<PendingReaderPosition>>();
   if (!persistenceRef.current) {
@@ -95,7 +104,15 @@ export function useReaderPositionPersistence(
             paragraphIndex: pending.location.paragraphIndex,
             offsetInParagraph: pending.offsetInParagraph,
           });
-          if (pending.generation !== generationRef.current) return;
+          if (pending.generation !== generationRef.current) {
+            // A newer position owns resume. This successful write still marked its chapter read.
+            pending.onSupersededChapterRead?.(
+              pending.chapter,
+              pending.novel.activeContentRevisionId,
+              pending.updatedAt,
+            );
+            return;
+          }
           pending.onLocationCommitted(
             pending.location,
             bookProgress(pending.novel, pending.chapter, pending.location.progress),
@@ -136,6 +153,7 @@ export function useReaderPositionPersistence(
         ownerEpoch: ownerEpochRef.current,
         updatedAt: new Date().toISOString(),
         onLocationCommitted: current.onLocationCommitted,
+        onSupersededChapterRead: current.onSupersededChapterRead,
         onPersistenceFailed: current.onPersistenceFailed,
       });
     },

@@ -26,6 +26,7 @@ import { ActionList, cx, Segmented, Sheet, type ActionEntry } from '../component
 import type { LibraryAction, UiNextLibraryScreenProps } from './contract';
 import { SelectionBar } from './SelectionBar';
 import { ImportTaskTile, WorkTile, type TileLayout } from './WorkTile';
+import { SampleBookButton } from './SampleBookButton';
 import './library.css';
 
 const STATUS_TABS: { filter: LibraryFilter; label: string }[] = [
@@ -368,9 +369,7 @@ export function UiNextLibraryScreen({ model, actions, notice, navigation, adapte
             <FileUp size={20} />
             파일 가져오기
           </button>
-          <button type="button" className="un-btn is-text" onClick={() => void actions.books.addSample()}>
-            샘플 작품 넣어 보기
-          </button>
+          <SampleBookButton add={actions.books.addSample} />
         </div>
       ) : adapter.works.length === 0 && adapter.standaloneImportTasks.length === 0 ? (
         <div className="un-empty is-quiet">

@@ -1,11 +1,15 @@
-import { Check, ChevronDown, ImagePlus, Plus, Trash2, X } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { AlertCircle, Check, ChevronDown, ImagePlus, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { BookEnrichmentController } from '../../features/book-enrichment/useBookEnrichmentController';
 import { BookCover } from '../../features/library/BookCover';
 import { mayCloseMetadataEditor } from '../../features/library/metadata-editor-close';
 import type { LibraryManagementController } from '../../features/library/useLibraryManagementController';
-import { useMetadataEditorDraft, type MetadataEditorDraft } from '../../features/library/useMetadataEditorDraft';
+import {
+  useMetadataEditorDraft,
+  type LinkedBookShelves,
+  type MetadataEditorDraft,
+} from '../../features/library/useMetadataEditorDraft';
 import { useDismissibleLayer } from '../../shared/ui/use-dismissible-layer';
 import { cx, Segmented } from '../components/primitives';
 import { GeneratedCover } from './WorkTile';
@@ -53,14 +57,23 @@ function Field({ label, children, wide }: { label: string; children: React.React
 export function UiNextMetadataEditor({
   controller,
   bookEnrichment,
+  linkedShelves,
 }: {
   controller: LibraryManagementController;
   bookEnrichment: BookEnrichmentController;
+  linkedShelves?: LinkedBookShelves;
 }) {
-  const draft = useMetadataEditorDraft(controller);
+  const draft = useMetadataEditorDraft(controller, linkedShelves);
   const layerRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLElement>(null);
+  const shelvesRef = useRef<HTMLElement>(null);
   const titleId = useId();
+  const shelfErrorId = useId();
+  const shelfFailed = draft.failedShelfIds.size > 0;
+  // The save button sits in the header; bring the shelves that still need saving into view.
+  useEffect(() => {
+    if (shelfFailed) shelvesRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [shelfFailed]);
   const book = draft.book;
   const requestClose = () => {
     if (mayCloseMetadataEditor(draft.dirty, controller.confirmDiscard)) controller.closePanel();
@@ -251,26 +264,37 @@ export function UiNextMetadataEditor({
           </section>
 
           {controller.shelves.length > 0 && (
-            <section className="un-meta-section" aria-label="책장">
+            <section ref={shelvesRef} className="un-meta-section" aria-label="책장">
               <h3>책장</h3>
               <div className="un-meta-shelves">
                 {controller.shelves.map((shelf) => {
                   const on = draft.selectedShelfIds.has(shelf.id);
+                  const failed = draft.failedShelfIds.has(shelf.id);
                   return (
                     <button
                       key={shelf.id}
                       type="button"
                       aria-pressed={on}
-                      className={cx(on && 'is-on')}
+                      aria-describedby={failed ? shelfErrorId : undefined}
+                      className={cx(on && 'is-on', failed && 'is-failed')}
                       onClick={() => draft.toggleShelf(shelf.id)}
                     >
                       <span className="un-meta-shelf-dot" style={{ backgroundColor: shelf.color }} aria-hidden="true" />
                       {shelf.name}
-                      {on && <Check size={14} aria-hidden="true" />}
+                      {failed ? (
+                        <AlertCircle size={14} aria-hidden="true" />
+                      ) : (
+                        on && <Check size={14} aria-hidden="true" />
+                      )}
                     </button>
                   );
                 })}
               </div>
+              {shelfFailed && (
+                <p id={shelfErrorId} className="un-meta-error" role="alert">
+                  표시한 책장은 아직 바뀌지 않았어요. 저장을 다시 누르면 남은 변경만 적용해요.
+                </p>
+              )}
             </section>
           )}
 

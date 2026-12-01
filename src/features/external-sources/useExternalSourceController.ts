@@ -96,6 +96,7 @@ import {
 import {
   externalReleaseRevisionChanged,
   externalItemSectionId,
+  LOCAL_SERIAL_CONNECTOR_ID,
   localSeriesDetail,
   projectLocalSeries,
   projectLocalSeriesReadingStates,
@@ -960,12 +961,12 @@ export function useExternalSourceController(options: UseExternalSourceController
       // Mark provisional local rows before publishing them, including unbatched async renders.
       setLoading(false);
       setCatalogLoading(canLoadCatalog);
-      const local = projectLocalSeries(novel, chapters, allLinks);
+      const localItems = projectLocalSeries(novel, chapters, allLinks);
       const localSeed = {
         sourceId,
         accountConnectionId: relatedLinks[0]?.source.accountConnectionId,
         parentRef: collectionRemoteId,
-        items: local.items,
+        items: localItems,
         remoteItems: [] as readonly ExternalItemSummary[],
         detail: localSeriesDetail(novel),
       };
@@ -976,8 +977,8 @@ export function useExternalSourceController(options: UseExternalSourceController
       setLocalSeriesReadingStates(projectLocalSeriesReadingStates(novel, chapters));
       setLocalSeriesChapters(chapters);
       setNovels((current) => [...current.filter((candidate) => candidate.id !== novel.id), novel]);
-      setLinks(local.links);
-      setRawItems(local.items);
+      setLinks(allLinks);
+      setRawItems(localItems);
       setDetail(localSeriesDetail(novel));
       setBrowse(undefined);
       setCatalogBrowse(undefined);
@@ -1266,7 +1267,10 @@ export function useExternalSourceController(options: UseExternalSourceController
         preference?.read !== undefined &&
         (!actualReadAt || (preference.readChangedAt ?? preference.updatedAt) >= actualReadAt);
       const link = linkByKey.get(key);
-      const linkedNovel = link ? novelById.get(link.localBookId) : undefined;
+      const isLocalSection =
+        item.key.connectorId === LOCAL_SERIAL_CONNECTOR_ID &&
+        item.collection?.remoteId === `local-series:${localSeriesBookId}`;
+      const linkedNovel = isLocalSection ? catalogNovel : link && novelById.get(link.localBookId);
       const completedTask = taskByItemKey.get(key)?.phase === 'complete' ? taskByItemKey.get(key) : undefined;
       const completedNovel = completedTask?.targetBookId ? novelById.get(completedTask.targetBookId) : undefined;
       const localNovel =
@@ -1287,7 +1291,7 @@ export function useExternalSourceController(options: UseExternalSourceController
         selected: selectedKeys.has(key),
         importState: unsupported
           ? 'unsupported'
-          : (link || completedTask) && localNovel && !missingDownload
+          : localNovel && !missingDownload
             ? changed
               ? 'update_available'
               : 'imported'
@@ -1553,11 +1557,11 @@ export function useExternalSourceController(options: UseExternalSourceController
             setLocalSeriesChapters(chapters);
             setLocalSeriesSeedNovel(novel);
             setLocalSeriesReadingStates(projectLocalSeriesReadingStates(novel, chapters));
-            const local = projectLocalSeries(novel, chapters, await options.state.listLinks());
+            const localItems = projectLocalSeries(novel, chapters, await options.state.listLinks());
             const seed = localSeriesPageSeedRef.current;
             if (seed) {
-              localSeriesPageSeedRef.current = { ...seed, items: local.items };
-              setRawItems(mergeSeriesCatalogItems(local.items, seed.remoteItems));
+              localSeriesPageSeedRef.current = { ...seed, items: localItems };
+              setRawItems(mergeSeriesCatalogItems(localItems, seed.remoteItems));
             }
           }
         }

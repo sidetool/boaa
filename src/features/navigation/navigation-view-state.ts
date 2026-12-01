@@ -1,6 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject, type SetStateAction } from 'react';
 
 const values = new Map<string, unknown>();
+export function readNavigationViewState<T>(key: string, initial?: () => T): T | undefined {
+  if (!values.has(key) && initial) rememberNavigationViewState(key, initial());
+  return values.get(key) as T | undefined;
+}
 export function clearNavigationViewState() {
   values.clear();
 }

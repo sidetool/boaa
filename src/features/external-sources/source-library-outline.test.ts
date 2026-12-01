@@ -8,7 +8,11 @@ import type { ExternalSourceItemView } from './external-source-controller-contra
 import { testChapter, testNovel } from '../book-workspace/book-workspace-test-fixtures';
 
 function fixture() {
-  const chapter = testChapter(1, { novelId: 'book', documentSectionId: 'episode-2' });
+  const chapter = testChapter(1, {
+    novelId: 'book',
+    documentSectionId: 'episode-2',
+    documentSectionReadAt: '2026-01-02T10:00:00Z',
+  });
   const items = [1, 2, 3].map((n) => ({
     key: { connectorId: 'fixture.text', remoteId: `episode-${n}` },
     title: `Episode ${n}`,
@@ -36,6 +40,12 @@ it('exposes the full catalogue, maps reading indexes and opens unsaved episodes 
   expect(outline.chapters).toHaveLength(3);
   expect(outline.filteredChapters).toBe(model.chapters);
   expect([...outline.pendingChapterIds!]).toEqual(['source-pending:episode-1', 'source-pending:episode-3']);
+  expect(outline.chapters.map((chapter) => chapter.documentSectionReadAt)).toEqual([
+    undefined,
+    props.readChapter?.documentSectionReadAt,
+    undefined,
+  ]);
+  expect(outline.chapters.map((chapter) => chapter.characterCount)).toEqual([0, 100, 0]);
   expect(outline.readChapter?.index).toBe(2);
   expect(outline.readChapterProgress).toBe(0.5);
   expect(outline.annotationCounts.get(props.currentChapterId)?.bookmarks).toBe(1);

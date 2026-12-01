@@ -83,6 +83,8 @@ export function useSourceStreamSession(input: {
       if (!active()) return false;
       cancelResume();
       const sourceId = item.key.connectorId as ExtensionContributionId;
+      const port = optionsRef.current.registry.getSourceStream?.(sourceId);
+      if (!port) return false;
       const connection = optionsRef.current.registry.getExternalSourceStatus(sourceId, optionsRef.current.hostContext);
 
       const assertCurrent = () => {
@@ -99,8 +101,6 @@ export function useSourceStreamSession(input: {
         assertCurrent();
         return optionsRef.current;
       };
-      const port = optionsRef.current.registry.getSourceStream?.(item.key.connectorId as ExtensionContributionId);
-      if (!port) return false;
       const { assets, getParagraphPage } = optionsRef.current;
       const savedPort: SourceReadingPort =
         isTextStream(port) && getParagraphPage

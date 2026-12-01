@@ -6,7 +6,7 @@ import type {
 } from '@boaa/document-series-core';
 import type { Chapter, ChapterSplitMode, EncodingMode, Novel } from '../../domain/types';
 import { integrityHash, isIntegrityHash, tagLegacySha256Hash } from '@boaa/text-core/hash';
-import { stableId } from '../../domain/hash';
+import { legacySourceIdentity } from '../../domain/legacy-source-identity';
 import {
   normalizeSerialWorkKey,
   parseSerialReleaseName,
@@ -193,7 +193,7 @@ export async function inspectLocalDocumentSeriesImport(
     });
     const sourceTitle = parsedName.releaseKey ? parsedName.releaseTitle : preview.title;
     sources.push({
-      id: stableId('local_document_source', `${contentHash}:${file.name.normalize('NFKC')}`, 20),
+      id: legacySourceIdentity.documentSource(contentHash, file.name),
       file,
       contentHash,
       parsedName,
@@ -205,7 +205,7 @@ export async function inspectLocalDocumentSeriesImport(
   }
   const chapters = sources.flatMap((source) =>
     source.preview.chapters.map((chapter, index) => ({
-      id: stableId('local_document_chapter', `${source.id}:${chapter.index}:${chapter.textHash}`, 20),
+      id: legacySourceIdentity.documentChapter(source.id, chapter.index, chapter.textHash),
       sourceId: source.id,
       sourceTitle: source.sourceTitle,
       sourceFileName: source.file.name,
@@ -338,7 +338,7 @@ export async function buildLocalDocumentSeriesImportFile(
     const fileName = plan.targetSource.metadata.fileName ?? plan.targetNovel.sourceFileName;
     const parsed = parseSerialReleaseName(documentReleaseName(fileName), plan.targetNovel.title);
     sources.push({
-      id: stableId('local_document_source', plan.targetSource.metadata.contentHash, 20),
+      id: legacySourceIdentity.documentSource(plan.targetSource.metadata.contentHash),
       title:
         plan.targetChapters.length === 1
           ? plan.targetChapters[0]!.title
@@ -387,7 +387,7 @@ export async function buildLocalDocumentSeriesImportFile(
     collection: {
       id:
         plan.existingArchive?.manifest.collection.id ??
-        stableId('local_document_series', plan.inspection.normalizedWorkKey, 20),
+        legacySourceIdentity.documentSeries(plan.inspection.normalizedWorkKey),
       title: target?.title ?? plan.inspection.workTitle,
       format: target?.format === 'epub' ? 'epub' : target?.format === 'markdown' ? 'markdown' : plan.inspection.format,
       author: target?.author ?? plan.inspection.sources[0]?.preview.author,

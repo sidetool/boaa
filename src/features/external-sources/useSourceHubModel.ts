@@ -1,7 +1,7 @@
 import { useOptionalAppRuntime } from '../../app/runtime/RuntimeProvider';
 /** useSourceHubModel(props: SourceHubScreenProps) — headless source/detail screen model.
  * primaryRead / primaryReadFor(sort): data-only first/continue episode descriptor; no presentation labels.
- * Hero: activeSource/connected, hasWorkHero, seriesNovel, workTitle/workByline/workTags/workSourceLabel,
+ * Hero: activeSource/connected/canResumeSource, hasWorkHero, seriesNovel, workTitle/workByline/workTags/workSourceLabel,
  * seriesLibraryBook/seriesReadingStatus/seriesCanContinue, readingActionLabel and localArchiveFormat.
  * Toolbar: workLayout/changeWorkLayout, submitSearch(event); commands.search/refresh/setQuery,
  * setBrowseMode/setFilterValue/resetFilters/applyFilters/openSourceSettings/saveDiscoveryList.
@@ -19,6 +19,7 @@ import { useOptionalAppRuntime } from '../../app/runtime/RuntimeProvider';
  */
 import { sourceComicProfileKey } from './source-comic-profile-key';
 import { sourcePrimaryRead } from './source-primary-read';
+import { sourceAccountConnected } from './source-hub-item-actions';
 import type { ReleaseSort } from './source-release-list-model';
 
 import { useMemo, useRef, type FormEvent, type ComponentProps } from 'react';
@@ -73,7 +74,12 @@ export function useSourceHubModel({
     return tasks;
   }, [controller.tasks]);
   const seriesNovel = localSeriesNovel ?? controller.localSeriesNovel;
-  const readingActionLabel = controller.canResumeCurrentWork
+  // A streamed visit resumes only through the account it was read with; otherwise it is not offered.
+  const visit = controller.currentWorkVisit;
+  const canResumeSource = Boolean(
+    controller.canResumeCurrentWork && visit && sourceAccountConnected({ key: visit.source }, controller),
+  );
+  const readingActionLabel = canResumeSource
     ? '이어 보기'
     : seriesNovel?.totalChapters === 0
       ? '다운로드한 회차 없음'
@@ -154,7 +160,8 @@ export function useSourceHubModel({
 
   const commands = {
     continueReading: () => {
-      if (controller.canResumeCurrentWork) void controller.resumeCurrentWork?.();
+      // Offline or on another account, the saved series opens locally instead of failing to resume.
+      if (canResumeSource) void controller.resumeCurrentWork?.();
       else if (seriesNovel) void library.actions.books.continueReading(seriesNovel);
     },
     back: () => navigateAppBack(() => (seriesNovel ? controller.close() : controller.goBack())),
@@ -210,6 +217,7 @@ export function useSourceHubModel({
     const nextItem = streamNavigation.nextItem;
     streamReaderProps = {
       textReader,
+      canNavigateFrom: streamNavigation.canNavigateFrom,
       neighbor: async (remoteId, direction, signal) => {
         const target = await streamNavigation.resolveNeighbor(remoteId, direction, signal);
         signal.throwIfAborted();
@@ -278,6 +286,7 @@ export function useSourceHubModel({
     releaseLocationKey,
     hasWorkHero,
     connected,
+    canResumeSource,
     workTitle,
     workByline,
     workTags,

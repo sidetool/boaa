@@ -50,16 +50,27 @@ describe('UiNextOutlinePanel', () => {
     expect(current.parent!.props.className.split(' ')).not.toContain('is-read');
     expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'center' });
   });
-  it('marks earlier chapters as read and leaves the saved and future chapters unmarked', () => {
-    const { root } = mount();
-    expect(chapterButton(root, '1화').parent!.props.className.split(' ')).toContain('is-read');
-    for (const title of ['2화', '3화', '4화'])
-      expect(chapterButton(root, title).parent!.props.className.split(' ')).not.toContain('is-read');
-    expect(chapterButton(root, '1화').props['aria-current']).toBeUndefined();
+  it('uses recorded reads on either side of the saved position and preserves the active and resume states', () => {
+    const props = fixture();
+    const chapters = props.chapters.map((chapter) =>
+      chapter.index === 1 ? chapter : { ...chapter, documentSectionReadAt: '2026-01-02T10:00:00Z' },
+    );
+    const { root } = mount({ ...props, chapters, filteredChapters: chapters, readChapter: chapters[2] });
+    expect(text(chapterButton(root, '1화'))).not.toContain('읽음');
+    expect(text(chapterButton(root, '2화'))).toContain('읽는 중');
+    expect(text(chapterButton(root, '2화'))).not.toContain('읽음');
+    for (const title of ['3화', '4화']) {
+      const row = chapterButton(root, title);
+      expect(text(row)).toContain('읽음');
+      expect(row.parent!.props.className.split(' ')).toContain('is-read');
+    }
+    expect(chapterButton(root, '3화').findByProps({ role: 'progressbar' }).props['aria-valuenow']).toBe(40);
   });
-  it('does not mark chapters read without a saved chapter', () => {
-    const { root } = mount(fixture({ readChapter: undefined }));
-    expect(root.findAllByType('li').every((row) => !row.props.className.split(' ').includes('is-read'))).toBe(true);
+  it('shows manually recorded reads even without a resume position', () => {
+    const props = fixture();
+    const read = { ...props.chapters[3], documentSectionReadAt: '2026-01-02T10:00:00Z' };
+    const { root } = mount({ ...props, chapters: [read], filteredChapters: [read], readChapter: undefined });
+    expect(text(chapterButton(root, '4화'))).toContain('읽음');
   });
   it('forwards search input and renders only the supplied filtered chapters', () => {
     const props = fixture({ query: '3화' });

@@ -70,6 +70,8 @@ export interface BackupRestoreResult {
 }
 
 export interface BackupRepository {
+  /** Where the backed-up library lives; the screen states what each kind of backup leaves out. */
+  readonly scope?: 'device' | 'server';
   createDownload?(): Promise<string>;
   discardInspection?(): Promise<void>;
   exportBackup(onProgress?: TaskProgressCallback): Promise<{ blob: Blob; manifest: BackupManifestV1 }>;

@@ -4,6 +4,7 @@ import type { Chapter, Paragraph } from '../../domain/types';
 import type { ReaderBodyRepository } from '../../repositories/reader-repository';
 import { PARAGRAPHS_PER_PAGE } from '../../repositories/reader-defaults';
 import { ContinuousTextWindow, type ContinuousTextChapter } from './continuous-text-window';
+import { MissingCatalogChapterError } from './missing-catalog-chapter';
 
 function entry(id: string, count = 3): ContinuousTextChapter {
   const chapter = { id, novelId: 'synthetic', paragraphCount: count, textHash: id } as Chapter;
@@ -108,11 +109,23 @@ describe('continuous text source coordinates', () => {
     const window = new ContinuousTextWindow(first, { neighbor: async () => next }, 'revision', vi.fn());
     await window.prepare(1);
     expect(window.status(1)).toBe('error');
+    expect(window.needsChapterList(1)).toBe(false);
     await window.prepare(1);
     expect(read).toHaveBeenCalledTimes(1);
     await window.prepare(1, true);
     expect(read).toHaveBeenCalledTimes(2);
     expect(window.last.id).toBe('b');
+    window.dispose();
+  });
+
+  it('offers the list for a missing catalog episode only on the affected scroll edge', async () => {
+    const neighbor = vi.fn().mockRejectedValue(new MissingCatalogChapterError());
+    const window = new ContinuousTextWindow(entry('a'), { neighbor }, 'revision', vi.fn());
+    await window.prepare(-1);
+    expect(window.status(-1)).toBe('error');
+    expect(window.needsChapterList(-1)).toBe(true);
+    expect(window.needsChapterList(1)).toBe(false);
+    expect(window.first.id).toBe('a');
     window.dispose();
   });
 
