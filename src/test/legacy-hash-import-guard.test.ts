@@ -7,6 +7,7 @@ const workspaceRoot = path.resolve(import.meta.dirname, '../..');
 const legacyHashModule = path.join(workspaceRoot, 'src/domain/hash.ts');
 const allowedProductionImports = [
   'src/domain/id-hash-contract.ts',
+  'src/domain/legacy-source-identity.ts',
   'src/domain/parser/content-contract.ts',
   'src/services/import/browser-import-service.ts',
   'src/services/import/chapter-split-preview.ts',
@@ -42,13 +43,13 @@ function isProduction(file: string): boolean {
 }
 
 function resolvesToLegacyHash(file: string, specifier: string): boolean {
+  if (specifier === '@boaa/text-core/legacy-hash') return true;
   if (!specifier.startsWith('.')) return false;
   const unresolved = path.resolve(path.dirname(file), specifier).replace(/\.js$/, '');
   return path.resolve(`${unresolved}.ts`) === legacyHashModule || path.resolve(unresolved) === legacyHashModule;
 }
 
-function importsLegacyHash(file: string): boolean {
-  const source = fs.readFileSync(file, 'utf8');
+function importsLegacyHash(file: string, source: string): boolean {
   const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   return parsed.statements.some((statement) => {
     if (
@@ -59,7 +60,8 @@ function importsLegacyHash(file: string): boolean {
       return false;
     }
     const bindings = statement.importClause?.namedBindings;
-    if (!bindings || !ts.isNamedImports(bindings)) return false;
+    if (!bindings) return false;
+    if (ts.isNamespaceImport(bindings)) return true;
     return bindings.elements.some((element) =>
       ['stableId', 'hashSync', 'hashSyncRange'].includes((element.propertyName ?? element.name).text),
     );
@@ -67,11 +69,20 @@ function importsLegacyHash(file: string): boolean {
 }
 
 describe('legacy hash import guard', () => {
+  it('detects legacy FNV imports through both entry points and allows named SHA-256 imports', () => {
+    const file = path.join(workspaceRoot, 'src/domain/example.ts');
+    for (const entry of ['./hash', '@boaa/text-core/legacy-hash']) {
+      expect(importsLegacyHash(file, `import { stableId as generate } from '${entry}';`)).toBe(true);
+      expect(importsLegacyHash(file, `import * as hash from '${entry}';`)).toBe(true);
+      expect(importsLegacyHash(file, `import { sha256 } from '${entry}';`)).toBe(false);
+    }
+  });
+
   it('allows FNV imports only in the explicit compatibility/deferred-migration boundary', () => {
     const imports = [path.join(workspaceRoot, 'src'), path.join(workspaceRoot, 'apps/server/src')]
       .flatMap(sourceFiles)
       .filter(isProduction)
-      .filter(importsLegacyHash)
+      .filter((file) => importsLegacyHash(file, fs.readFileSync(file, 'utf8')))
       .map((file) => path.relative(workspaceRoot, file).replace(/\\/g, '/'))
       .sort();
 

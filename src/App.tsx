@@ -295,6 +295,7 @@ import {
 } from './providers/tts-playback-settings';
 import { TTS_NEUTRAL_SAMPLE_KO_V1, ttsVoiceSampleText } from './providers/tts-voice-samples';
 import { createSampleNovel } from './data/sample';
+import { useSampleBookAdder } from './features/library/sample-book';
 import type { RemoteProviderJob } from './services/remote/remote-api-client';
 import { createAudiobookPort } from './services/remote/audiobook-client';
 import { createTTSConnectionsPort } from './services/remote/tts-connections-client';
@@ -1637,6 +1638,7 @@ export default function App() {
     assets: bookAssetRepository,
     extensionRevision: extensionRevision + externalSourceBrokerRevision + (installedSnapshot?.revision ?? 0),
     libraryRevision: cloudVaultMutationRevisions.library,
+    captureChapterReadBaseline: bookWorkspace.captureChapterReadBaseline,
     getNovel: (id) => readerRepository.getNovel(id),
     listChapters: (novelId) => readerRepository.listChapters(novelId),
     openNovel: (novel, target) =>
@@ -1647,6 +1649,7 @@ export default function App() {
             target.documentSectionTitle,
             target.chapters,
             target.readerOptions,
+            target.readBaseline,
           )
         : bookWorkspace.openNovel(novel),
     listNovels: (options) => readerRepository.listNovels(options),
@@ -2286,13 +2289,17 @@ export default function App() {
     activeNovelIdRef.current = selectedNovel?.id;
   }, [selectedNovel?.id]);
 
-  const addSample = async () => {
-    const parsed = await createSampleNovel();
-    await readerRepository.saveImportedNovel(parsed);
-    await refreshNovels();
-    await refreshAfterLocalMutation();
-    await bookWorkspace.openNovel((await readerRepository.getNovel(parsed.novel.id)) ?? parsed.novel);
-  };
+  const addSample = useSampleBookAdder({
+    create: createSampleNovel,
+    save: (parsed) => readerRepository.saveImportedNovel(parsed),
+    getNovel: (id) => readerRepository.getNovel(id),
+    refresh: async () => {
+      await refreshNovels();
+      await refreshAfterLocalMutation();
+    },
+    open: (novel) => bookWorkspace.openNovel(novel),
+    notify: showToast,
+  });
 
   const librarySourceFiles = useLibrarySourceFilesController(
     {
@@ -5616,6 +5623,7 @@ export default function App() {
     startTTS: (paragraphIndex: number) => void startTTS(paragraphIndex),
     toggleTTS: (paragraphIndex: number) => (ttsPlaying ? stopTTS() : void startTTS(paragraphIndex)),
     observeChapter: bookWorkspace.observeReaderChapter,
+    chapterRead: bookWorkspace.captureChapterReadCommit(),
     modeChanged: bookWorkspace.setReaderMode,
     locationCommitted: (location, bookProgress, updatedAt) => {
       if (!selectedNovel || !currentChapter) return;
@@ -6091,7 +6099,17 @@ export default function App() {
                     annotationCounts: chapterAnnotationCounts,
                     query: outlineQuery,
                     setQuery: bookWorkspace.setOutlineQuery,
-                    openChapter: bookWorkspace.openChapterFromList,
+                    openChapter: async (chapter, restore) => {
+                      await bookWorkspace.openChapterFromList(chapter, restore);
+                      const opened = bookWorkspace.getSnapshot();
+                      // On phones the outline covers the page; wider screens keep the side panel open.
+                      if (
+                        opened.view === 'reader' &&
+                        opened.currentChapter?.id === chapter.id &&
+                        window.matchMedia('(max-width: 699px)').matches
+                      )
+                        setAddonOpen(false);
+                    },
                   },
                   readerScreenModel,
                   externalSourceFeature.libraryReader,

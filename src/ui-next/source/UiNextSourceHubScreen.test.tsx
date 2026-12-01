@@ -58,7 +58,7 @@ function controller(): ExternalSourceController {
         title: '테스트 소스',
         kind: 'catalog',
         origin: 'plugin',
-        connection: { state: 'connected' },
+        connection: { state: 'connected', accountConnectionId: 'account' },
         supportsSubscriptions: true,
       },
     ],
@@ -154,6 +154,7 @@ beforeEach(() => {
     primaryReadFor: vi.fn(),
     streamNavigation: {
       busy: false,
+      canNavigateFrom: () => false,
       nextItem: undefined,
       previous: undefined,
       next: undefined,
@@ -167,6 +168,7 @@ beforeEach(() => {
     seriesNovel: undefined,
     readingActionLabel: undefined,
     activeSource: c.sources[0],
+    canResumeSource: false,
     folders: [],
     contentItems: [],
     selectableItems: [],
@@ -654,6 +656,7 @@ describe('work hero and title editing', () => {
     (resume, continuing, count, label, disabled) => {
       localWork(count);
       patch({ canResumeCurrentWork: resume });
+      hub.canResumeSource = resume;
       hub.seriesCanContinue = continuing;
       const root = mount();
       const read = button(root, label);
@@ -778,6 +781,27 @@ describe('source primary read and opening feedback', () => {
     expect(hub.commands.continueReading).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['downloading', '받는 중 · 끝나면 열 수 있어요'],
+    ['waiting', '다른 회차를 받은 뒤 열 수 있어요'],
+  ] as const)('keeps the primary read disabled and says why while %s', (waiting, reason) => {
+    releases();
+    const run = vi.fn().mockResolvedValue(undefined);
+    hub.primaryRead = {
+      kind: 'first',
+      episodeNumber: 1,
+      episodeTitle: '1화',
+      item: episode(),
+      busy: true,
+      waiting,
+      run,
+    };
+    const label = mount().findByProps({ className: 'un-detail-read-label' });
+    expect(label.parent!.props.disabled).toBe(true);
+    expect(label.parent!.props['aria-busy']).toBe(false);
+    expect(text(label.findByType('small'))).toBe(reason);
+  });
+
   it.each([false, true])('shows the primary read opening spinner and aria-busy only while opening=%s', (opening) => {
     releases();
     const item = episode('six');
@@ -898,17 +922,58 @@ describe('release list controls and reading', () => {
     expect(c.importAndOpen).toHaveBeenCalledExactlyOnceWith(item);
     expect(c.openImported).not.toHaveBeenCalled();
   });
+  it('downloads then opens a supported release from its title in download read mode', () => {
+    const item = episode('two');
+    releases([item]);
+    const root = mount();
+    click(releaseRow(root, item));
+    expect(c.importAndOpen).toHaveBeenCalledExactlyOnceWith(item);
+    expect(c.importItem).not.toHaveBeenCalled();
+    expect(button(root, `${item.title} 다운로드 후 보기`).props.disabled).toBe(false);
+  });
+  it.each(['queued', 'downloading', 'queue-busy', 'unsupported', 'disconnected', 'other-account'] as const)(
+    'keeps the title of a %s release inert while its icon stays the download control',
+    (state) => {
+      let item = episode('two');
+      if (state === 'unsupported') item = { ...item, importability: 'unsupported', importState: 'unsupported' };
+      releases([item]);
+      if (state === 'queued' || state === 'downloading')
+        hub.taskByItemKey.set(externalItemKeyId(item.key), task(state === 'queued' ? 'queued' : 'downloading'));
+      if (state === 'queue-busy') patch({ importBusy: true, canQueueItem: vi.fn(() => true) });
+      if (state === 'disconnected' || state === 'other-account')
+        patch({
+          sources: [
+            {
+              ...c.sources[0],
+              connection:
+                state === 'disconnected'
+                  ? { state: 'disconnected' }
+                  : { state: 'connected', accountConnectionId: 'another-account' },
+            },
+          ],
+        });
+      const root = mount();
+      expect(releaseRow(root, item).props.disabled).toBe(true);
+      if (state === 'queue-busy') {
+        click(button(root, `${item.title} 다운로드 대기열에 추가`));
+        expect(c.importItem).toHaveBeenCalledExactlyOnceWith(item);
+      }
+      expect(c.importAndOpen).not.toHaveBeenCalled();
+    },
+  );
+  it('still opens a saved release from its title while the source account is disconnected', () => {
+    const item = { ...episode(), importState: 'imported' as const, localBookId: 'saved' };
+    releases([item]);
+    patch({ sources: [{ ...c.sources[0], connection: { state: 'disconnected' } }] });
+    click(releaseRow(mount(), item));
+    expect(c.openImported).toHaveBeenCalledExactlyOnceWith(item);
+  });
   it.each(['imported', 'update_available'] as const)('shows read status alongside %s', (importState) => {
     const item = { ...episode(), readingState: 'read' as const, importState, localBookId: 'book' };
     releases([item]);
     const row = releaseRow(mount(), item);
     expect(text(row)).toContain('읽음');
     expect(text(row)).toContain(importState === 'imported' ? '다운로드됨' : '업데이트 있음');
-  });
-
-  it('keeps a non-readable and non-streamable row disabled', () => {
-    releases();
-    expect(releaseRow(mount()).props.disabled).toBe(true);
   });
 });
 
@@ -977,7 +1042,7 @@ describe('release selection mode', () => {
     expect(button(root, '완료')).toBeDefined();
   });
 
-  it.each(['downloaded', 'streamable', 'not-readable'] as const)(
+  it.each(['downloaded', 'streamable', 'download-to-read'] as const)(
     'toggles a %s release on row tap instead of opening it in selection mode',
     (kind) => {
       const item =
@@ -985,7 +1050,7 @@ describe('release selection mode', () => {
       releases([item]);
       if (kind === 'streamable') patch({ canStreamItem: vi.fn(() => true) });
       const root = mount();
-      expect(releaseRow(root, item).props.disabled).toBe(kind === 'not-readable');
+      expect(releaseRow(root, item).props.disabled).toBe(false);
       click(button(root, '선택'));
       click(releaseRow(root, item));
       expect(c.toggleItem).toHaveBeenCalledExactlyOnceWith(externalItemKeyId(item.key));

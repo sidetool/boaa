@@ -126,6 +126,20 @@ describe('ReaderScreen episode navigation feedback', () => {
     expect(root.findAllByType(UiNextChapterTransition)).toHaveLength(0);
     expect(root.findAllByProps({ className: 'reader-error' })).toHaveLength(0);
   });
+  it('returns to the chapter list from a missing episode without retrying or replacing the current text', () => {
+    const openListOnError = vi.fn();
+    const retry = vi.fn();
+    const model = fixture({ busy: false, error: 'internal details', openListOnError, retry });
+    const { root } = mount(model);
+    const alert = root.findByProps({ role: 'alert' });
+    expect(alert.findByType('span').children).toEqual(['이 화가 목차에 없어요']);
+    const button = alert.findByType('button');
+    expect(button.children).toContain('목록으로');
+    expect(root.findByType(ReaderViewport).props.chapter).toBe(model.chapter);
+    act(() => button.props.onClick());
+    expect(openListOnError).toHaveBeenCalledOnce();
+    expect(retry).not.toHaveBeenCalled();
+  });
 });
 
 describe('automatic reader flow handoff', () => {

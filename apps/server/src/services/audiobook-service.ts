@@ -8,13 +8,12 @@ import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { AudiobookInput, SavedAudiobook, PreparedNarration } from '../../../../src/providers/plain-audiobook';
 import type { PlainTTSRequest, PlainTTSVoices, PlainTTSModel } from '../../../../src/providers/plain-tts';
-import { AudiobookAudioStore, type SavedAudio } from './audiobook-audio.js';
+import { AUDIOBOOK_QUOTA_BYTES, MAX_AUDIO_BYTES, AudiobookAudioStore, type SavedAudio } from './audiobook-audio.js';
 import { audiobookError, planAudiobook, type AudiobookPlan } from './audiobook-plan.js';
 
 const RUNNER_LOCK = '61879419263191';
-const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 class BackgroundYield extends Error {}
-export const AUDIOBOOK_QUOTA_BYTES = 20 * 1024 ** 3;
+export { AUDIOBOOK_QUOTA_BYTES } from './audiobook-audio.js';
 type JobRow = {
   id: string;
   user_id: string;
@@ -746,7 +745,7 @@ export class AudiobookService {
             (row) => row.id,
           ),
         );
-        for (const id of ids) if (!existing.has(id)) await this.audioStore.remove(id);
+        for (const id of ids) if (!existing.has(id)) await this.audioStore.removeIfOrphan(client, id);
         const deleting = (
           await client.query("select id from saved_audiobooks where user_id=$1 and status='deleting'", [this.owner])
         ).rows;

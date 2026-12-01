@@ -287,7 +287,7 @@ describe('fixed document import', () => {
     await expect(inspectPdf(minimalPdf())).resolves.toMatchObject({
       pageCount: 1,
       title: 'Fixture PDF',
-      author: 'Boaa',
+      author: 'BOAA',
     });
 
     const sourceBytes = minimalPdf();
@@ -310,7 +310,7 @@ describe('fixed document import', () => {
     expect(await reader.getNovel(parsed.novel.id)).toMatchObject({
       format: 'pdf',
       title: 'Fixture PDF',
-      author: 'Boaa',
+      author: 'BOAA',
       totalChapters: 1,
     });
     expect(await assets.exportSource(parsed.novel.id)).toMatchObject({

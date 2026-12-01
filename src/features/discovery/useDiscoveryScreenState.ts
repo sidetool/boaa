@@ -1,6 +1,7 @@
 import {
   discoverySourceDestinationKey,
   rememberDiscoverySourceDestination,
+  subscribeDiscoverySourceDestination,
   type DiscoverySourceDestination,
 } from './source-view-navigation';
 /** useDiscoveryScreenState({ library, discovery, sources, open }) owns discovery screen state/commands.
@@ -12,7 +13,7 @@ import {
  * library is retained in the input contract for interchangeable classic/ui-next screen props.
  */
 import { useDiscoverySelection } from './use-discovery-selection';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useWorkView } from '../../components/work-view';
 import { useDiscoveryScroll } from './useDiscoveryScroll';
 import { useNavigationViewState } from '../navigation/navigation-view-state';
@@ -30,14 +31,25 @@ export interface DiscoveryScreenProps {
 export function useDiscoveryScreenState({ discovery, sources, open }: DiscoveryScreenProps) {
   const { config, scope, session } = discovery;
   const tabs = config.tabs.filter((t) => !t.hidden);
+  const firstTab = tabs[0]?.id ?? '';
   const { selected, setSelected, quickSource, setQuickSource } = useDiscoverySelection(
     scope,
-    tabs[0]?.id ?? '',
+    firstTab,
     sources.sources.map((source) => source.id),
   );
   const [quickSection, setQuickSection] = useNavigationViewState<DiscoverySourceDestination | undefined>(
     discoverySourceDestinationKey(scope),
     undefined,
+  );
+  useLayoutEffect(
+    () =>
+      subscribeDiscoverySourceDestination((location) => {
+        if (location.scope !== scope) return;
+        setQuickSection(location.destination);
+        setQuickSource(location.quickSource);
+        if ((location.selected ?? firstTab) !== selected) setSelected(location.selected ?? firstTab);
+      }),
+    [scope, firstTab, selected, setQuickSection, setQuickSource, setSelected],
   );
   const tab = tabs.find((t) => t.id === selected) ?? tabs[0];
   const [viewMode, setViewMode] = useWorkView(
@@ -92,8 +104,7 @@ export function useDiscoveryScreenState({ discovery, sources, open }: DiscoveryS
     } else setQuickSource(sourceId);
   };
   const openSection = (section: DiscoverySection) => {
-    setQuickSection(rememberDiscoverySourceDestination(scope, section, query || undefined));
-    setQuickSource(section.sourceId);
+    rememberDiscoverySourceDestination(scope, section, query || undefined);
   };
   const owned = (item: ExternalItemSummary) =>
     sources.libraryWorks.some(

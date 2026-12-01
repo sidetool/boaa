@@ -151,7 +151,8 @@ export interface UiNextHomeAdapter {
   >;
   /** Empty-home actions. */
   importFiles(): void;
-  addSamples?(): void;
+  /** Rejects when no sample was added, so the button can offer a retry. */
+  addSamples?(): void | Promise<void>;
   openDiscovery?(): void;
 }
 

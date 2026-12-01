@@ -86,16 +86,20 @@ try {
       await page.goto(origin + base);
       let buffer;
       if (format === 'cbz') {
-        const png = await page.evaluate(() => {
-          const canvas = document.createElement('canvas');
-          canvas.width = 200;
-          canvas.height = 300;
-          canvas.getContext('2d').fillRect(0, 0, 200, 300);
-          return canvas.toDataURL().split(',')[1];
-        });
         const zip = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
-        for (const name of ['001.png', '002.png'])
+        for (const [name, width] of [
+          ['001.png', 200],
+          ['002.png', 240],
+        ]) {
+          const png = await page.evaluate((width) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = 300;
+            canvas.getContext('2d').fillRect(0, 0, width, 300);
+            return canvas.toDataURL().split(',')[1];
+          }, width);
           await zip.add(name, new Uint8ArrayReader(Buffer.from(png, 'base64')));
+        }
         buffer = Buffer.from(await zip.close());
       } else buffer = format === 'epub' ? await epub() : Buffer.from(`First chapter\n\n${marker}\n`);
       await page.getByRole('button', { name: '파일 가져오기', exact: true }).click();
@@ -104,12 +108,36 @@ try {
         mimeType: { txt: 'text/plain', epub: 'application/epub+zip', cbz: 'application/vnd.comicbook+zip' }[format],
         buffer,
       });
-      await page.getByRole('button', { name: '가져오기 시작', exact: true }).click();
+      const importSheet = page.getByRole('dialog', { name: '책 가져오기' });
+      await importSheet.getByRole('button', { name: '가져오기', exact: true }).click();
+      await importSheet.waitFor({ state: 'hidden' });
       if (format === 'cbz') {
-        await page.getByRole('button', { name: '첫 회차 보기', exact: true }).click();
-        await page.waitForFunction(() => document.querySelector('.fixed-doc-viewport img')?.naturalWidth > 0);
+        const savedRelease = page
+          .getByRole('list', { name: '작품 회차 목록' })
+          .getByRole('button', { name: /다운로드됨/ });
+        const libraryTab = page.getByRole('button', { name: '서재', exact: true });
+        const importedBook = page.getByRole('button', { name: 'Synthetic first use 열기', exact: true });
+
+        await page.waitForFunction(() => document.querySelector('.fixed-doc-viewport img')?.naturalWidth === 200);
+        await page.getByRole('button', { name: '라이브러리로 돌아가기', exact: true }).click();
+        await libraryTab.click();
+        await importedBook.click();
+        await savedRelease.waitFor();
+        assert.equal(await savedRelease.isEnabled(), true);
+        await page.getByRole('button', { name: /^1화 (이어 )?보기/ }).click();
+        await page.waitForFunction(() => document.querySelector('.fixed-doc-viewport img')?.naturalWidth === 200);
         await page.getByRole('button', { name: '다음 페이지', exact: true }).click();
-        await page.waitForFunction(() => document.querySelector('input[aria-label="현재 페이지"]')?.value === '2');
+        await page.waitForFunction(
+          () =>
+            document.querySelector('input[aria-label="현재 페이지"]')?.value === '2' &&
+            [...document.querySelectorAll('.fixed-doc-viewport img')].some((img) => img.naturalWidth === 240),
+        );
+
+        await page.reload();
+        await libraryTab.click();
+        await importedBook.click();
+        await savedRelease.click();
+        await page.waitForFunction(() => document.querySelector('.fixed-doc-viewport img')?.naturalWidth > 0);
       } else {
         await page.getByRole('button', { name: '첫 화 보기', exact: true }).first().click();
         await page.locator('[data-reader-layer]').getByText(marker, { exact: false }).first().waitFor();

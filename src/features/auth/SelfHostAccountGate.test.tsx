@@ -541,3 +541,122 @@ it.each(['invitation', 'password-reset'])('returns to a clean login form after a
     resetAccountLinkForTests();
   }
 });
+
+it.each(['online', 'backoff', 'revoked'] as const)(
+  'a returning tab locked while the server was unreachable re-checks on %s and resumes or signs out',
+  async (path) => {
+    const { events, doc } = stubBrowser();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const focused = { isConnected: true, focus: vi.fn() };
+    Object.assign(doc, { activeElement: focused, body: {} });
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => callback());
+    const status = vi.spyOn(SelfHostAuthClient.prototype, 'status').mockResolvedValue(signedIn('a', 'context-a'));
+    const mounts = vi.fn();
+    let setDraft!: (value: string) => void;
+    let draft = '';
+    function PrivateApp() {
+      const [value, setValue] = useState('');
+      setDraft = setValue;
+      draft = value;
+      useEffect(() => void mounts(), []);
+      return <span>private</span>;
+    }
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<SelfHostAccountGate apiBaseUrl="/api">{() => <PrivateApp />}</SelfHostAccountGate>);
+    });
+    const shown = () => JSON.stringify(renderer.toJSON());
+    try {
+      await act(async () => setDraft('half-typed note'));
+      await act(async () => {
+        doc.visibilityState = 'hidden';
+        doc.dispatchEvent(new Event('visibilitychange'));
+      });
+      vi.setSystemTime(Date.now() + 61_000);
+      status.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await act(async () => {
+        doc.visibilityState = 'visible';
+        doc.dispatchEvent(new Event('visibilitychange'));
+      });
+      await act(async () => {
+        await import('../../ui-next/auth/UiNextAccountTokenScreen');
+      });
+      expect(shown()).toContain('연결되면 바로 이어서 열려요');
+      const calls = status.mock.calls.length;
+
+      if (path === 'revoked')
+        status.mockResolvedValue({
+          authenticated: false,
+          setupRequired: false,
+          legacyRecoveryEnabled: false,
+          setupCodeRequired: false,
+        });
+      await act(async () => {
+        if (path === 'backoff') await vi.advanceTimersByTimeAsync(3_000);
+        else events.dispatchEvent(new Event('online'));
+      });
+      expect(status).toHaveBeenCalledTimes(calls + 1);
+
+      if (path === 'revoked') {
+        await act(async () => {
+          await import('../../ui-next/auth/UiNextAuthScreen');
+        });
+        expect(shown()).not.toContain('private');
+        expect(shown()).toContain('로그인이 끝났어요');
+        expect(focused.focus).not.toHaveBeenCalled();
+        return;
+      }
+      expect(shown()).toContain('private');
+      expect(shown()).not.toContain('un-auth-lock');
+      expect(doc.title).toBe('Book title');
+      expect(mounts).toHaveBeenCalledTimes(1);
+      expect(draft).toBe('half-typed note');
+      expect(focused.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+      // Unlocked: no further background checks are scheduled.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(status).toHaveBeenCalledTimes(calls + 1);
+    } finally {
+      await act(async () => renderer.unmount());
+      vi.useRealTimers();
+    }
+  },
+);
+
+it('keeps the unreachable lock and backs off while the server stays down', async () => {
+  const { doc } = stubBrowser();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const status = vi.spyOn(SelfHostAuthClient.prototype, 'status').mockResolvedValue(signedIn('a', 'context-a'));
+  let renderer!: ReactTestRenderer;
+  await act(async () => {
+    renderer = create(<SelfHostAccountGate apiBaseUrl="/api">{() => <span>private</span>}</SelfHostAccountGate>);
+  });
+  try {
+    await act(async () => {
+      doc.visibilityState = 'hidden';
+      doc.dispatchEvent(new Event('visibilitychange'));
+    });
+    vi.setSystemTime(Date.now() + 61_000);
+    status.mockRejectedValue(new TypeError('Failed to fetch'));
+    await act(async () => {
+      doc.visibilityState = 'visible';
+      doc.dispatchEvent(new Event('visibilitychange'));
+    });
+    const calls = status.mock.calls.length;
+    for (const [index, wait] of [3_000, 6_000, 12_000, 30_000, 30_000].entries())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(wait - 1);
+        expect(status).toHaveBeenCalledTimes(calls + index);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(status).toHaveBeenCalledTimes(calls + index + 1);
+      });
+    await act(async () => {
+      await import('../../ui-next/auth/UiNextAccountTokenScreen');
+    });
+    expect(JSON.stringify(renderer.toJSON())).toContain('연결되면 바로 이어서 열려요');
+  } finally {
+    await act(async () => renderer.unmount());
+    vi.useRealTimers();
+  }
+});

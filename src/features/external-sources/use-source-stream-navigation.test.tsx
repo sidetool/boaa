@@ -48,6 +48,22 @@ async function harness(prefetch = false) {
   };
 }
 describe('stream navigation across catalog pages', () => {
+  it('checks the observed episode against catalog edges and keeps unresolved directions available', async () => {
+    const h = await harness();
+    try {
+      expect(h.result.canNavigateFrom('1', -1)).toBe(true);
+      expect(h.result.canNavigateFrom('1', 1)).toBe(true);
+      await h.update({ items: [item(3), item(2), item(1)], nextCursor: undefined });
+      expect(h.result.canNavigateFrom('1', -1)).toBe(false);
+      expect(h.result.canNavigateFrom('2', -1)).toBe(true);
+      expect(h.result.canNavigateFrom('2', 1)).toBe(true);
+      expect(h.result.canNavigateFrom('3', 1)).toBe(false);
+      expect(h.controller.loadMore).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
+
   it('fetches missing catalog neighbors instead of jumping to a later locally saved release', async () => {
     const h = await harness();
     try {

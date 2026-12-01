@@ -348,6 +348,52 @@ describe('BookWorkspaceController commands', () => {
     });
   });
 
+  it('adds the saved chapter to read history while keeping the active chapter and resume position', () => {
+    const novel = testNovel({ activeContentRevisionId: 'revision' });
+    const passed = testChapter(1);
+    const active = testChapter(2);
+    const position = testPosition({ chapterId: active.id });
+    const controller = new BookWorkspaceController(
+      createBookWorkspaceTestHarness({ novel }).ports,
+      testWorkspaceState({
+        view: 'reader',
+        selectedNovel: novel,
+        currentChapter: active,
+        chapters: [passed, active],
+        localReadingPosition: position,
+      }),
+    );
+    const before = controller.getSnapshot();
+    const readAt = '2026-08-10T01:00:00Z';
+    const commitRead = controller.captureChapterReadCommit();
+    commitRead(passed, 'old revision', readAt);
+    commitRead({ ...passed, novelId: 'other' }, 'revision', readAt);
+    commitRead({ ...passed, textHash: 'replaced' }, 'revision', readAt);
+    expect(controller.getSnapshot()).toBe(before);
+    commitRead(passed, 'revision', readAt);
+    expect(controller.getSnapshot()).toEqual({
+      ...before,
+      chapters: [{ ...passed, documentSectionReadAt: readAt }, active],
+    });
+    commitRead(passed, 'revision', '2026-07-01T01:00:00Z');
+    expect(controller.getSnapshot().chapters[0].documentSectionReadAt).toBe(readAt);
+    controller.setSelectedNovel({ ...novel, deletedAt: readAt });
+    commitRead(active, 'revision', readAt);
+    expect(controller.getSnapshot().chapters[1].documentSectionReadAt).toBeUndefined();
+    controller.setSelectedNovel(novel);
+    commitRead(active, 'revision', readAt);
+    expect(controller.getSnapshot().chapters[1].documentSectionReadAt).toBeUndefined();
+    const reopened = controller.captureChapterReadCommit();
+    controller.setView('chapters');
+    controller.setView('reader');
+    reopened(active, 'revision', readAt);
+    expect(controller.getSnapshot().chapters[1].documentSectionReadAt).toBeUndefined();
+    const oldOwner = controller.captureChapterReadCommit();
+    controller.updatePorts(createBookWorkspaceTestHarness({ novel }).ports);
+    oldOwner(active, 'revision', readAt);
+    expect(controller.getSnapshot().chapters[1].documentSectionReadAt).toBeUndefined();
+  });
+
   it('projects committed location and session time before scheduling adjacent refreshes', () => {
     const novel = testNovel();
     const chapter = testChapter(2);

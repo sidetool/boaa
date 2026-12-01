@@ -7,8 +7,11 @@ import type {
 import { parseSerialReleaseName } from '../../domain/serial-release-name';
 import { externalDocumentReleaseSourceId } from '../../external-sources/series/document-series-identity';
 
+export const LOCAL_SERIAL_CONNECTOR_ID = 'moya.local.serial';
+
 export function externalItemSectionId(item: ExternalItemSummary): string {
-  return item.collection?.seriesProfile?.kind === 'document_series' && item.key.connectorId !== 'moya.local.serial'
+  return item.collection?.seriesProfile?.kind === 'document_series' &&
+    item.key.connectorId !== LOCAL_SERIAL_CONNECTOR_ID
     ? externalDocumentReleaseSourceId(item.key, item.collection.remoteId)
     : item.key.remoteId;
 }
@@ -127,7 +130,7 @@ export function projectLocalSeries(
   novel: Novel,
   chapters: readonly Chapter[],
   persistedLinks: readonly ExternalSourceLink[],
-): { readonly items: readonly ExternalItemSummary[]; readonly links: readonly ExternalSourceLink[] } {
+): readonly ExternalItemSummary[] {
   const sections = new Map<string, { title: string; index: number; pageCount: number; updatedAt?: string }>();
   [...chapters]
     .sort((left, right) => left.index - right.index)
@@ -150,7 +153,6 @@ export function projectLocalSeries(
     });
 
   const relatedLinks = persistedLinks.filter((link) => link.localBookId === novel.id);
-  const syntheticLinks: ExternalSourceLink[] = [];
   if (sections.size === 0 && novel.format === 'image_archive' && chapters.length > 0) {
     const parsed = parseSerialReleaseName(novel.sourceFileName, novel.title);
     sections.set(`local-legacy:${novel.id}`, {
@@ -160,7 +162,7 @@ export function projectLocalSeries(
       updatedAt: novel.updatedAt,
     });
   }
-  const items = [...sections.entries()]
+  return [...sections.entries()]
     .sort((left, right) => left[1].index - right[1].index)
     .map(([sectionId, section]) => {
       const persisted = relatedLinks.find(
@@ -172,18 +174,7 @@ export function projectLocalSeries(
       );
       const key =
         persisted?.source ??
-        ({ connectorId: 'moya.local.serial', remoteId: sectionId } satisfies ExternalItemSummary['key']);
-      if (!persisted) {
-        syntheticLinks.push({
-          id: `local-series-link::${novel.id}::${sectionId}`,
-          source: key,
-          localBookId: novel.id,
-          collectionRemoteId: `local-series:${novel.id}`,
-          activeContentRevisionId: novel.activeContentRevisionId,
-          linkedAt: novel.createdAt,
-          lastCheckedAt: novel.updatedAt,
-        });
-      }
+        ({ connectorId: LOCAL_SERIAL_CONNECTOR_ID, remoteId: sectionId } satisfies ExternalItemSummary['key']);
       return {
         key,
         kind: 'file' as const,
@@ -214,5 +205,4 @@ export function projectLocalSeries(
         importability: 'supported' as const,
       };
     });
-  return { items, links: [...persistedLinks, ...syntheticLinks] };
 }

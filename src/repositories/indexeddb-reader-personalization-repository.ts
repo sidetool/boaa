@@ -1,4 +1,5 @@
 import type { ReadingSessionEvent, UserFontAsset } from '../domain/types';
+import { prepareBookAssetBlob, readBookAssetBlob } from '../storage/book-asset-binary';
 import { BOOK_ASSET_STORES, type StoredBookAssetBlob } from '../storage/book-asset-schema';
 import { READER_PERSONALIZATION_STORES } from '../storage/reader-personalization-schema';
 import { openReaderDb } from '../storage/reader-database';
@@ -24,18 +25,19 @@ export class IndexedDbReaderPersonalizationRepository implements ReaderPersonali
     const stored = await requestToPromise<StoredBookAssetBlob | undefined>(
       tx.objectStore(BOOK_ASSET_STORES.blobs).get(asset.storageKey),
     );
-    return stored?.blob;
+    return stored ? readBookAssetBlob(stored) : undefined;
   }
 
   async installUserFont(input: InstallUserFontInput): Promise<UserFontAsset> {
     const db = await this.openDatabase();
+    const data = await prepareBookAssetBlob(db, input.blob);
     const tx = db.transaction([READER_PERSONALIZATION_STORES.fonts, BOOK_ASSET_STORES.blobs], 'readwrite');
     tx.objectStore(BOOK_ASSET_STORES.blobs).put({
       id: input.asset.storageKey,
       contentHash: input.asset.contentHash,
       contentType: input.asset.contentType,
       byteLength: input.asset.byteLength,
-      blob: input.blob,
+      blob: data,
       createdAt: input.asset.createdAt,
     } satisfies StoredBookAssetBlob);
     tx.objectStore(READER_PERSONALIZATION_STORES.fonts).put(input.asset);

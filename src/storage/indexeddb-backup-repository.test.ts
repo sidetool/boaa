@@ -14,6 +14,7 @@ import {
   saveReadingPosition,
   saveSettings,
 } from './db';
+import { canStoreBookAssetBlobs } from './book-asset-binary';
 import { exportBookSource } from './book-asset-store';
 import { IndexedDbBackupRepository } from './indexeddb-backup-repository';
 import { createEmptyVoiceCastingWorkspace } from '../providers/voice-casting';
@@ -107,6 +108,46 @@ describe('IndexedDbBackupRepository', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('retains exact original bytes through import, backup and restore when IndexedDB rejects Blob objects', async () => {
+    const add = IDBObjectStore.prototype.add;
+    const put = IDBObjectStore.prototype.put;
+    const rejectBlob = (store: IDBObjectStore, value: { blob?: Blob }) => {
+      if (store.name === BOOK_ASSET_STORES.blobs && value.blob instanceof Blob)
+        throw new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError');
+    };
+    vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore, value, key) {
+      rejectBlob(this, value);
+      return add.call(this, value, key);
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+      rejectBlob(this, value);
+      return put.call(this, value, key);
+    });
+
+    const { novel } = await importFixture();
+    const expected = new TextEncoder().encode(source);
+    const original = await exportBookSource(novel.id);
+    expect(original?.metadata.provenance).toBe('original');
+    expect(new Uint8Array(await original!.blob.arrayBuffer())).toEqual(expected);
+    const repository = new IndexedDbBackupRepository();
+    const backup = await repository.exportBackup();
+    await resetReaderDbForTests();
+    await repository.restoreBackup(backup.blob, { defaultConflictResolution: 'replace' });
+    const restored = await exportBookSource(novel.id);
+    expect(restored?.blob.type).toBe('text/plain');
+    expect(new Uint8Array(await restored!.blob.arrayBuffer())).toEqual(expected);
+  });
+
+  it('propagates a storage permission failure and rechecks after access is restored', async () => {
+    const db = await openReaderDb();
+    const denied = new DOMException('Storage is unavailable', 'SecurityError');
+    vi.spyOn(db, 'transaction').mockImplementationOnce(() => {
+      throw denied;
+    });
+    await expect(canStoreBookAssetBlobs(db)).rejects.toBe(denied);
+    await expect(canStoreBookAssetBlobs(db)).resolves.toBe(true);
   });
 
   it('preserves a book created by another tab after preview and immediately before restore writes', async () => {

@@ -44,8 +44,9 @@ async function fixtureBook(pool: pg.Pool, userId: string) {
   await migrateDatabase(pool);
   await pool.query("insert into users (id,email,display_name) values ($1,'reader@example.com','Reader')", [userId]);
   await pool.query(
-    `insert into book_objects (id,raw_text_hash,storage_key,file_name,content_type,size_bytes)
-     values ('source_1','sha256:fixture','fixture/source','book.txt','text/plain',12)`,
+    `insert into book_objects (id,user_id,raw_text_hash,storage_key,file_name,content_type,size_bytes)
+     values ('source_1',$1,'sha256:fixture','fixture/source','book.txt','text/plain',12)`,
+    [userId],
   );
   await pool.query(
     `insert into library_books (
@@ -122,6 +123,15 @@ async function testServer(
   await registerSyncRoutes(app, pool, config);
   const url = await app.listen({ host: '127.0.0.1', port });
   return { app, url, token, config };
+}
+
+async function annotationApp(pool: pg.Pool, userId: string) {
+  const app = Fastify();
+  app.addHook('onRequest', async (request) => {
+    request.principal = { userId, role: 'member', authMethod: 'session' };
+  });
+  await registerAnnotationRoutes(app, pool, testConfig());
+  return app;
 }
 
 async function withDatabase(run: (pool: pg.Pool) => Promise<void>) {
@@ -396,8 +406,7 @@ describe.skipIf(!harness)('plugin annotation existing storage path', () => {
   it('preserves annotation CAS and rejects stale content on all six writes under the book lock', async () => {
     await withDatabase(async (pool) => {
       await fixtureBook(pool, USER_ID);
-      const app = Fastify();
-      await registerAnnotationRoutes(app, pool, { ...testConfig(), defaultUserId: USER_ID });
+      const app = await annotationApp(pool, USER_ID);
       try {
         for (const kind of ['bookmark', 'highlight', 'note'] as const) {
           const now = '2026-10-01T00:00:00.000Z';
@@ -482,10 +491,8 @@ describe.skipIf(!harness)('bounded annotation paging', () => {
   it('walks all kinds beyond 128 with stable ID order, scope isolation and byte limits', async () => {
     await withDatabase(async (pool) => {
       await fixtureBook(pool, USER_ID);
-      const app = Fastify();
-      await registerAnnotationRoutes(app, pool, { ...testConfig(), defaultUserId: USER_ID });
-      const other = Fastify();
-      await registerAnnotationRoutes(other, pool, { ...testConfig(), defaultUserId: 'other-user' });
+      const app = await annotationApp(pool, USER_ID);
+      const other = await annotationApp(pool, 'other-user');
       try {
         for (const kind of ['bookmark', 'highlight', 'note']) {
           const extra = kind === 'bookmark' ? 'label,scroll_top' : kind === 'highlight' ? 'quote,color' : 'body';

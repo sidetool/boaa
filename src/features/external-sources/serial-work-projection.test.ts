@@ -47,14 +47,13 @@ describe('projectLocalSeries', () => {
       linkedAt: novel.createdAt,
     };
     const projected = projectLocalSeries(novel, [chapter], [link]);
-    expect(projected.items[0]).toMatchObject({
+    expect(projected[0]).toMatchObject({
       key: item.key,
       formatHint: 'TXT',
       subtitle: '1회차',
       collection: { seriesProfile: item.collection!.seriesProfile },
     });
-    expect(projected.links).toHaveLength(1);
-    expect(externalItemSectionId(projected.items[0]!)).toBe(sectionId);
+    expect(externalItemSectionId(projected[0]!)).toBe(sectionId);
     expect(projectLocalSeriesReadingStates(novel, [chapter], [item]).get(sectionId)).toBe('read');
   });
   it('matches migrated legacy read ids to source releases only for a unique title', () => {
@@ -132,7 +131,7 @@ describe('projectLocalSeries', () => {
 
     const projection = projectLocalSeries(novel, chapters, [link]);
 
-    expect(projection.items).toMatchObject([
+    expect(projection).toMatchObject([
       {
         key: link.source,
         title: '01화',
@@ -142,13 +141,12 @@ describe('projectLocalSeries', () => {
       },
       {
         key: { connectorId: 'moya.local.serial', remoteId: 'chapter:12' },
+        collection: { remoteId: `local-series:${novel.id}` },
         title: '02화',
         subtitle: '1페이지',
         release: { sourceOrder: 2 },
       },
     ]);
-    expect(projection.links).toHaveLength(2);
-    expect(projection.links[1]).toMatchObject({ localBookId: novel.id, source: projection.items[1]?.key });
   });
 
   it('projects an ordinary local comic archive as its first mergeable release', () => {
@@ -165,14 +163,14 @@ describe('projectLocalSeries', () => {
       [],
     );
 
-    expect(projection.items).toMatchObject([
+    expect(projection).toMatchObject([
       {
         key: { connectorId: 'moya.local.serial', remoteId: `local-legacy:${novel.id}` },
+        collection: { remoteId: `local-series:${novel.id}` },
         title: '1화',
         subtitle: '12페이지',
       },
     ]);
-    expect(projection.links).toHaveLength(1);
   });
 
   it('keeps legacy hosted release pages grouped without guessing skipped state while Suwayomi is offline', () => {
@@ -197,7 +195,7 @@ describe('projectLocalSeries', () => {
 
     const projection = projectLocalSeries(novel, chapters, []);
 
-    expect(projection.items).toMatchObject([
+    expect(projection).toMatchObject([
       { title: '1화', subtitle: '2페이지', release: { sourceOrder: 1 } },
       { title: '2화', subtitle: '1페이지', release: { sourceOrder: 2 } },
     ]);

@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from 'react';
+import { missingCatalogChapterMessage } from './missing-catalog-chapter';
 import './reader-chapter-separator.css';
 
 /** Fixed block size of the separator in CSS pixels, so a virtualizer can reserve it before it renders. */
@@ -16,6 +17,7 @@ export interface ReaderChapterSeparatorProps {
   readonly status: ReaderChapterSeparatorStatus;
   /** Offered only with `status: 'error'`. */
   onRetry?(): void;
+  onOpenList?(): void;
   /** Comic sections sit on the viewer's dark canvas; text follows the reading theme. */
   readonly tone?: 'reading' | 'comic';
   /** Extra attributes for the root, such as boundary data hooks. */
@@ -32,6 +34,7 @@ export function ReaderChapterSeparator({
   nextTitle,
   status,
   onRetry,
+  onOpenList,
   tone = 'reading',
   rootProps,
 }: ReaderChapterSeparatorProps) {
@@ -40,9 +43,7 @@ export function ReaderChapterSeparator({
     <section
       aria-label={`${currentTitle} 끝`}
       {...rootProps}
-      className={['reader-chapter-separator', tone === 'comic' && 'is-comic', `is-${status}`]
-        .filter(Boolean)
-        .join(' ')}
+      className={['reader-chapter-separator', tone === 'comic' && 'is-comic', `is-${status}`].filter(Boolean).join(' ')}
       aria-busy={status === 'loading' || undefined}
       data-chapter-separator-status={status}
     >
@@ -57,14 +58,7 @@ export function ReaderChapterSeparator({
         ) : status === 'loading' ? (
           `다음 ${unit} 불러오는 중…`
         ) : status === 'error' ? (
-          <>
-            다음 {unit}를 불러오지 못했어요
-            {onRetry && (
-              <button type="button" className="reader-chapter-separator-retry" onClick={onRetry}>
-                다시 시도
-              </button>
-            )}
-          </>
+          <ChapterFailure text={`다음 ${unit}를 불러오지 못했어요`} onOpenList={onOpenList} onRetry={onRetry} />
         ) : (
           `다음 ${unit}`
         )}
@@ -76,6 +70,20 @@ export function ReaderChapterSeparator({
 
 /** Fixed block size of the previous-chapter mark in CSS pixels; the same in every state. */
 export const READER_CHAPTER_LEAD_HEIGHT = 40;
+
+function ChapterFailure({ text, onRetry, onOpenList }: { text: string; onRetry?(): void; onOpenList?(): void }) {
+  const action = onOpenList ?? onRetry;
+  return (
+    <>
+      {onOpenList ? missingCatalogChapterMessage : text}
+      {action && (
+        <button type="button" className="reader-chapter-separator-retry" onClick={action}>
+          {onOpenList ? '목록으로' : '다시 시도'}
+        </button>
+      )}
+    </>
+  );
+}
 
 /**
  * `idle`: a previous chapter exists but is not being fetched. `start`: this is the first chapter. Both keep the
@@ -89,6 +97,7 @@ export interface ReaderChapterLeadProps {
   readonly status: ReaderChapterLeadStatus;
   /** Offered only with `status: 'error'`. */
   onRetry?(): void;
+  onOpenList?(): void;
   readonly tone?: 'reading' | 'comic';
   readonly rootProps?: HTMLAttributes<HTMLElement> & Record<`data-${string}`, string>;
 }
@@ -97,7 +106,14 @@ export interface ReaderChapterLeadProps {
  * 이전 화 표시: the top of a continuous scroll. Silent while reading; one short line only while the previous
  * chapter loads above or failed to.
  */
-export function ReaderChapterLead({ unit, status, onRetry, tone = 'reading', rootProps }: ReaderChapterLeadProps) {
+export function ReaderChapterLead({
+  unit,
+  status,
+  onRetry,
+  onOpenList,
+  tone = 'reading',
+  rootProps,
+}: ReaderChapterLeadProps) {
   return (
     <div
       {...rootProps}
@@ -109,14 +125,7 @@ export function ReaderChapterLead({ unit, status, onRetry, tone = 'reading', roo
         {status === 'loading' ? (
           `이전 ${unit} 불러오는 중…`
         ) : status === 'error' ? (
-          <>
-            이전 {unit}를 불러오지 못했어요
-            {onRetry && (
-              <button type="button" className="reader-chapter-separator-retry" onClick={onRetry}>
-                다시 시도
-              </button>
-            )}
-          </>
+          <ChapterFailure text={`이전 ${unit}를 불러오지 못했어요`} onOpenList={onOpenList} onRetry={onRetry} />
         ) : null}
       </p>
     </div>

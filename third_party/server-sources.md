@@ -5,6 +5,12 @@ bundle. `server-source-manifest.json` records the exact download URL, SHA-256 an
 verbatim notice files for each source input. `prepare-server-sources.py` checks all
 hashes before packaging. The archive includes the BOAA source at the release commit.
 
+The libimagequant fork reused its `v2.4.1` tag after beta.8. The original
+45,792-byte source archive from that release is retained in `third_party/retained-sources/`.
+In the upstream checkout, `git archive --format=tar --prefix=libimagequant-2.4.1/ ce5fdeb1ccd9db288950faa21fd09c42c0a59bbb | gzip -n`
+reproduces those bytes. For entries marked `retained`, the packager uses the retained
+copy and verifies the same manifest SHA-256.
+
 ## Archive and image libraries
 
 - 7z-wasm 1.2.0: wrapper commit `521d2cf93f5964f4e77b01049e19f1b29305c454`

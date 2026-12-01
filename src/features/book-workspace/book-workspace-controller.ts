@@ -19,6 +19,7 @@ import {
   type BookWorkspaceState,
   type BookWorkspaceUpdate,
   type BookWorkspaceView,
+  type ChapterReadBaseline,
 } from './book-workspace-contract';
 import {
   buildBookWorkspaceReadingProjection,
@@ -46,6 +47,7 @@ export class BookWorkspaceController {
   private ports: BookWorkspacePorts;
   private readonly listeners = new Set<Listener>();
   private navigationGeneration = 0;
+  private readSession = 0;
   private readerArtifactBaseline?: BookWorkspaceReaderArtifacts;
 
   constructor(
@@ -61,6 +63,7 @@ export class BookWorkspaceController {
   }
 
   updatePorts(ports: BookWorkspacePorts): void {
+    if (ports.repository !== this.ports.repository) this.readSession += 1;
     this.ports = ports;
   }
 
@@ -80,7 +83,15 @@ export class BookWorkspaceController {
       (key) => !Object.is(this.state[key], patch[key]),
     );
     if (!changed) return;
-    this.state = { ...this.state, ...patch };
+    const next = { ...this.state, ...patch };
+    if (
+      next.view !== this.state.view ||
+      next.selectedNovel?.id !== this.state.selectedNovel?.id ||
+      next.selectedNovel?.activeContentRevisionId !== this.state.selectedNovel?.activeContentRevisionId ||
+      next.selectedNovel?.deletedAt !== this.state.selectedNovel?.deletedAt
+    )
+      this.readSession += 1;
+    this.state = next;
     this.listeners.forEach((listener) => listener());
   }
 
@@ -366,6 +377,7 @@ export class BookWorkspaceController {
     documentSectionTitle?: string,
     preparedChapters?: Chapter[],
     readerOptions?: OpenReaderChapterOptions,
+    readBaseline?: ChapterReadBaseline,
   ): Promise<void> => {
     await this.navigate(async (generation) => {
       if (
@@ -378,7 +390,12 @@ export class BookWorkspaceController {
         if (chapter)
           await this.openChapterForNavigation(
             chapter,
-            { ...readerOptions, novel, chapters: preparedChapters },
+            {
+              ...readerOptions,
+              novel,
+              chapters: preparedChapters,
+              readBaseline: readBaseline ?? this.captureChapterReadBaseline(novel.id),
+            },
             generation,
           );
         return;
@@ -399,6 +416,51 @@ export class BookWorkspaceController {
       await this.openChapterForNavigation(chapter, { ...readerOptions, novel }, generation);
     }, readerOptions?.navigationSignal);
   };
+
+  readonly captureChapterReadBaseline = (novelId: string): ChapterReadBaseline | undefined => {
+    const selected = this.state.selectedNovel;
+    return this.state.view === 'reader' && selected?.id === novelId && !selected.deletedAt
+      ? {
+          session: this.readSession,
+          novelId,
+          contentRevisionId: selected.activeContentRevisionId,
+          chapters: this.state.chapters,
+        }
+      : undefined;
+  };
+
+  private preparedSourceChapters(novel: Novel, chapters: Chapter[], baseline?: ChapterReadBaseline): Chapter[] {
+    const current = this.captureChapterReadBaseline(novel.id);
+    if (
+      !baseline ||
+      !current ||
+      current.chapters === baseline.chapters ||
+      baseline.session !== current.session ||
+      baseline.novelId !== novel.id ||
+      baseline.contentRevisionId !== novel.activeContentRevisionId ||
+      current.contentRevisionId !== novel.activeContentRevisionId
+    )
+      return chapters;
+    const before = new Map(baseline.chapters.map((chapter) => [chapter.id, chapter]));
+    const after = new Map(current.chapters.map((chapter) => [chapter.id, chapter]));
+    return chapters.map((chapter) => {
+      const live = after.get(chapter.id);
+      if (
+        !live ||
+        live.textHash !== chapter.textHash ||
+        before.get(chapter.id)?.documentSectionReadAt === live.documentSectionReadAt
+      )
+        return chapter;
+      // Only local changes since the query started supersede this snapshot, including an explicit clear.
+      if (
+        !live.documentSectionReadAt ||
+        !chapter.documentSectionReadAt ||
+        live.documentSectionReadAt > chapter.documentSectionReadAt
+      )
+        return { ...chapter, documentSectionReadAt: live.documentSectionReadAt };
+      return chapter;
+    });
+  }
 
   private async openChapterForNavigation(
     chapter: Chapter,
@@ -443,10 +505,14 @@ export class BookWorkspaceController {
     if (artifacts) this.ports.adjacent.applyReaderArtifacts(artifacts);
     this.ports.adjacent.resetCorrection();
     this.ports.adjacent.resetAnnotationEditor();
+    const chapters =
+      preparedSource && novel && options.chapters
+        ? this.preparedSourceChapters(novel, options.chapters, options.readBaseline)
+        : options.chapters;
     this.updateState({
-      currentChapter: chapter,
+      currentChapter: chapters?.find((entry) => entry.id === chapter.id) ?? chapter,
       readerOpenRequestVersion: request.sequence,
-      ...(options.chapters ? { selectedNovel: novel, chapters: options.chapters } : {}),
+      ...(chapters ? { selectedNovel: novel, chapters } : {}),
       readerMode: 'read',
       readerProgress: 0,
       readerArtifactsStatus: artifacts ? undefined : 'loading',
@@ -939,6 +1005,25 @@ export class BookWorkspaceController {
   readonly retryReaderArtifacts = (): void => {
     if (this.state.readerArtifactsStatus === 'failed') this.loadCurrentReaderArtifacts(undefined, true);
   };
+
+  captureChapterReadCommit(): (chapter: Chapter, contentRevisionId: string | undefined, updatedAt: string) => void {
+    const session = this.readSession;
+    return (chapter, contentRevisionId, updatedAt) => {
+      const novel = this.state.selectedNovel;
+      if (
+        this.readSession !== session ||
+        this.state.view !== 'reader' ||
+        !novel ||
+        novel.deletedAt ||
+        novel.id !== chapter.novelId ||
+        novel.activeContentRevisionId !== contentRevisionId
+      )
+        return;
+      const saved = this.state.chapters.find((candidate) => candidate.id === chapter.id);
+      if (saved && saved.textHash === chapter.textHash && !saved.documentSectionReadAt)
+        this.updateState({ chapters: this.markReadChapters(saved, updatedAt) });
+    };
+  }
 
   readonly commitLocation = ({
     novelId,

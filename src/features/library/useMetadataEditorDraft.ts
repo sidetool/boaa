@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Novel } from '../../domain/types';
 import { normalizeCoverImage } from '../../services/cover-image';
-import type { CoverDraftAction, LibraryManagementController } from './useLibraryManagementController';
+import type { BookShelfEdit, CoverDraftAction, LibraryManagementController } from './useLibraryManagementController';
 import { buildMetadataPatch, normalizeMetadataTags } from './metadata-editor-draft';
+
+/** Shelves a downloaded book inherits from linked subscriptions. The library lists the book on them too. */
+export interface LinkedBookShelves {
+  shelfIds(bookId: string): readonly string[];
+  detach?(bookId: string, shelfId: string): Promise<void>;
+}
 
 export interface MetadataEditorDraft {
   readonly book?: Novel;
@@ -36,6 +42,8 @@ export interface MetadataEditorDraft {
   selectCover(file?: File): Promise<void>;
   removeCover(): void;
   readonly selectedShelfIds: ReadonlySet<string>;
+  /** Shelves whose last save attempt failed; still selected as the user chose them. */
+  readonly failedShelfIds: ReadonlySet<string>;
   toggleShelf(shelfId: string): void;
   readonly dirty: boolean;
   save(): Promise<void>;
@@ -46,8 +54,16 @@ function sameIds(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean
 }
 
 /** Metadata draft and cover lifecycle. Mount a fresh editor when switching books, as the classic panel does. */
-export function useMetadataEditorDraft(controller: LibraryManagementController): MetadataEditorDraft {
+export function useMetadataEditorDraft(
+  controller: LibraryManagementController,
+  linked?: LinkedBookShelves,
+): MetadataEditorDraft {
   const book = controller.panel?.kind === 'metadata' ? controller.panel.book : undefined;
+  const catalogShelfIds = new Set(
+    controller.memberships.filter((item) => item.bookId === book?.id).map((item) => item.shelfId),
+  );
+  const linkedShelfIds = new Set(book ? linked?.shelfIds(book.id) : []);
+  const membershipKey = JSON.stringify([[...catalogShelfIds].sort(), [...linkedShelfIds].sort()]);
   const [title, setTitle] = useState(book?.title ?? '');
   const [author, setAuthor] = useState(book?.author ?? '');
   const [seriesTitle, setSeriesTitle] = useState(book?.seriesTitle ?? '');
@@ -63,8 +79,9 @@ export function useMetadataEditorDraft(controller: LibraryManagementController):
   const [coverBusy, setCoverBusy] = useState(false);
   const [coverError, setCoverError] = useState<string>();
   const [selectedShelfIds, setSelectedShelfIds] = useState<Set<string>>(
-    () => new Set(controller.memberships.filter((item) => item.bookId === book?.id).map((item) => item.shelfId)),
+    () => new Set([...catalogShelfIds, ...linkedShelfIds]),
   );
+  const [failedShelfIds, setFailedShelfIds] = useState<ReadonlySet<string>>(() => new Set());
   const baseBookRef = useRef(book);
   useEffect(() => {
     const previous = baseBookRef.current;
@@ -93,10 +110,11 @@ export function useMetadataEditorDraft(controller: LibraryManagementController):
     }
     baseBookRef.current = book;
   }, [book, cover.kind]);
-  const initialShelfIds = useMemo(
-    () => new Set(controller.memberships.filter((item) => item.bookId === book?.id).map((item) => item.shelfId)),
-    [book?.id, controller.memberships],
-  );
+  // The library lists a downloaded book on its subscription's shelves, so the editor starts from the same union.
+  const initialShelfIds = useMemo(() => {
+    const [catalogIds, linkedIds] = JSON.parse(membershipKey) as [string[], string[]];
+    return new Set([...catalogIds, ...linkedIds]);
+  }, [membershipKey]);
   const metadataPatch = book
     ? buildMetadataPatch(
         book,
@@ -143,16 +161,26 @@ export function useMetadataEditorDraft(controller: LibraryManagementController):
 
   const save = async () => {
     if (!book) return;
-    const previous = new Set(
-      controller.memberships
-        .filter((membership) => membership.bookId === book.id)
-        .map((membership) => membership.shelfId),
-    );
+    const edits: BookShelfEdit[] = [];
     for (const shelf of controller.shelves) {
       const included = selectedShelfIds.has(shelf.id);
-      if (included !== previous.has(shelf.id)) await controller.setMembership(shelf.id, book.id, included);
+      if (included === initialShelfIds.has(shelf.id)) continue;
+      const inherited = linkedShelfIds.has(shelf.id);
+      edits.push({
+        shelfId: shelf.id,
+        included,
+        catalog: included || catalogShelfIds.has(shelf.id),
+        detachLinked:
+          included || !inherited
+            ? undefined
+            : linked?.detach
+              ? () => linked.detach!(book.id, shelf.id)
+              : () => Promise.reject(new Error('구독 작품의 책장을 바꿀 수 없습니다.')),
+      });
     }
-    await controller.saveBookDetails(book, metadataPatch, cover);
+    setFailedShelfIds(new Set());
+    const result = await controller.saveBookDetails(book, metadataPatch, cover, edits);
+    if (result?.failedShelfIds.length) setFailedShelfIds(new Set(result.failedShelfIds));
   };
 
   const addTag = () => {
@@ -203,6 +231,7 @@ export function useMetadataEditorDraft(controller: LibraryManagementController):
     selectCover,
     removeCover,
     selectedShelfIds,
+    failedShelfIds,
     toggleShelf,
     dirty,
     save,

@@ -215,4 +215,39 @@ describe('browser app navigation', () => {
       h.navigation.dispose();
     }
   });
+
+  it('passes over entries whose overlay cannot be shown again in the direction of travel', async () => {
+    const b = browser();
+    let screen = 'library';
+    const capture = () => ({ key: screen, snapshot: screen });
+    const history = new BrowserNavigation<string>({
+      window: b.window,
+      initial: capture(),
+      capture,
+      cancelPending: vi.fn(),
+      onError: vi.fn(),
+      settled: async () => {},
+      restore: async (value) => {
+        if (value === 'library+panel') return 'skip';
+        screen = value;
+      },
+    });
+    try {
+      screen = 'library+panel';
+      history.record(capture());
+      screen = 'detail';
+      history.record(capture());
+      b.go(-2);
+      await vi.waitFor(() => expect(screen).toBe('library'));
+      const library = b.index();
+      b.window.history.forward();
+      await vi.waitFor(() => expect(screen).toBe('detail'));
+      expect(b.index()).toBe(library + 2);
+      b.window.history.back();
+      await vi.waitFor(() => expect(screen).toBe('library'));
+      expect(b.index()).toBe(library);
+    } finally {
+      history.dispose();
+    }
+  });
 });

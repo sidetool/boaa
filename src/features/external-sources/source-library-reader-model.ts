@@ -24,6 +24,8 @@ export function sourceLibraryReaderModel(model: ReaderScreenModel, source?: Sour
       index: i + 1,
       title: item.release?.title ?? item.title,
       documentSectionId: section,
+      documentSectionReadAt: saved?.documentSectionReadAt,
+      characterCount: saved?.characterCount ?? 0,
       paragraphCount: saved?.paragraphCount ?? 0,
     };
   });

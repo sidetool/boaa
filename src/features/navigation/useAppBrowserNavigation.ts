@@ -1,3 +1,8 @@
+import {
+  captureDiscoveryLocation,
+  restoreDiscoveryLocation,
+  type DiscoveryLocation,
+} from '../discovery/source-view-navigation';
 import { isStreamDetailReturn, useSourceStreamEscape } from '../../ui-next/source/stream-navigation';
 import { getHomeActive, setHomeActive, useHomeActive } from '../../ui-next/home/route';
 import {
@@ -19,6 +24,7 @@ import type {
 import { BrowserNavigation, installAppHistoryBack } from './browser-navigation';
 import { openLibraryBook } from '../book-workspace/book-workspace-source-navigation';
 import { restoreCurrentBookChapters } from './app-browser-reader-return';
+import { historyLayers, reopenHistoryLayer, subscribeHistoryLayers } from './history-layers';
 
 type Snapshot = {
   search?: SearchRoute;
@@ -26,6 +32,7 @@ type Snapshot = {
   stream?: boolean;
   shelfId?: string;
   discovery?: boolean;
+  discoveryLocation?: DiscoveryLocation;
   view: BookWorkspaceState['view'];
   bookId?: string;
   detailBookId?: string;
@@ -38,17 +45,38 @@ type Snapshot = {
   layers: readonly string[];
 };
 
-/** Opening/closing search must not cancel or reopen the workspace underneath it. */
+function sameDiscoveryLocation(a?: DiscoveryLocation, b?: DiscoveryLocation) {
+  return (
+    a?.scope === b?.scope &&
+    a?.selected === b?.selected &&
+    a?.quickSource === b?.quickSource &&
+    a?.destination?.id === b?.destination?.id
+  );
+}
+
+type BackLayer = { readonly id: string; readonly open: boolean; dismiss(): void };
+function openLayers(appLayers: readonly BackLayer[] = []): BackLayer[] {
+  return [...appLayers, ...historyLayers()].filter((layer) => layer.open);
+}
+
+/** Only open menus or panels differ; the screen underneath stays as it is. */
+function overlayOnlyTransition(from: Snapshot, to: Snapshot) {
+  const screen = (value: Snapshot) => JSON.stringify({ ...value, layers: [], detailBookId: undefined });
+  return from.layers.join() !== to.layers.join() && screen(from) === screen(to);
+}
+
+/** Discovery's mounted screen restores its own presentation without reopening the workspace. */
 function searchOnlyTransition(from: Snapshot, to: Snapshot) {
   return (
     from.search?.id !== to.search?.id &&
-    JSON.stringify({ ...from, search: undefined }) === JSON.stringify({ ...to, search: undefined })
+    JSON.stringify({ ...from, search: undefined, discoveryLocation: undefined }) ===
+      JSON.stringify({ ...to, search: undefined, discoveryLocation: undefined })
   );
 }
 
 export function useAppBrowserNavigation(options: {
   enabled: boolean;
-  discovery?: { active: boolean; setActive(value: boolean): void };
+  discovery?: { scope: string; active: boolean; setActive(value: boolean): void };
   shelf?: { activeShelfId?: string; setActiveShelf(id?: string): void };
   workspace: BookWorkspaceController;
   state: BookWorkspaceState;
@@ -61,19 +89,24 @@ export function useAppBrowserNavigation(options: {
   useSearchRoute();
   useSourceStreamEscape(!getSearchRoute() && Boolean(options.sources.streaming), () => options.sources.closeStream?.());
   const streamReturn = useRef(false);
+  const overlayReturn = useRef(false);
   const latest = useRef(options);
   latest.current = options;
   const history = useRef<BrowserNavigation<Snapshot>>();
   const lastSearch = useRef<Snapshot>();
-  const capture = useCallback(() => {
-    const { state, sources, layers } = latest.current;
+  const capture = useCallback((search = true) => {
+    const { state, sources } = latest.current;
     const source = state.view === 'library' && sources.open ? sources.captureNavigation?.() : undefined;
     const snapshot: Snapshot = {
-      search: getSearchRoute(),
+      search: search ? getSearchRoute() : undefined,
       stream: Boolean(sources.streaming),
       shelfId: latest.current.shelf?.activeShelfId,
       home: (state.view !== 'library' || (!sources.open && !latest.current.discovery?.active)) && getHomeActive(),
       discovery: latest.current.discovery?.active,
+      discoveryLocation:
+        state.view === 'library' && !sources.open && latest.current.discovery?.active && latest.current.discovery.scope
+          ? captureDiscoveryLocation(latest.current.discovery.scope)
+          : undefined,
       view: state.view,
       bookId: state.selectedNovel?.id,
       source,
@@ -89,7 +122,9 @@ export function useAppBrowserNavigation(options: {
         chapterReadFilter: state.chapterReadFilter,
         chapterSort: state.chapterSort,
       },
-      layers: layers?.filter((layer) => layer.open && layer.id !== 'external-sources').map((layer) => layer.id) ?? [],
+      layers: openLayers(latest.current.layers)
+        .filter((layer) => layer.id !== 'external-sources')
+        .map((layer) => layer.id),
     };
     const key = snapshot.search
       ? JSON.stringify(['search', snapshot.search.id, snapshot.layers])
@@ -113,6 +148,7 @@ export function useAppBrowserNavigation(options: {
       capture,
       closesLayer: (from, to) =>
         from.discovery === to.discovery &&
+        sameDiscoveryLocation(from.discoveryLocation, to.discoveryLocation) &&
         from.home === to.home &&
         from.view === to.view &&
         from.bookId === to.bookId &&
@@ -136,8 +172,15 @@ export function useAppBrowserNavigation(options: {
           snapshot: { ...to, view: 'chapters', detailBookId: to.bookId, layers: [] },
         };
       },
+      replacesEntry: (from, to) =>
+        from.layers.length > 0 &&
+        !from.search &&
+        !to.search &&
+        (!overlayOnlyTransition(from, to) || !from.layers.every((id) => to.layers.includes(id))),
+      sameScreen: overlayOnlyTransition,
       cancelPending: (target, previous) => {
-        if (searchOnlyTransition(previous, target)) return;
+        overlayReturn.current = overlayOnlyTransition(previous, target);
+        if (overlayReturn.current || searchOnlyTransition(previous, target)) return;
         streamReturn.current = Boolean(previous.stream) && isStreamDetailReturn(capture().snapshot, target);
         latest.current.workspace.cancelNavigation();
         if (!streamReturn.current) latest.current.sources.close();
@@ -150,12 +193,33 @@ export function useAppBrowserNavigation(options: {
         latest.current.notify('이전 화면을 열지 못해 라이브러리로 돌아왔습니다.');
       },
       restore: async (target, signal) => {
-        const searchOnly = searchOnlyTransition(capture().snapshot, target);
+        if (overlayReturn.current) {
+          // Back closes the open menu and Forward shows it again; reading position, lists and pending opens
+          // stay untouched. App panels cannot be reopened from history, so their entries are skipped.
+          const open = openLayers(latest.current.layers);
+          for (const layer of open) {
+            if (layer.id !== 'external-sources' && !target.layers.includes(layer.id)) layer.dismiss();
+          }
+          const shown = new Set(open.map((layer) => layer.id));
+          for (const id of target.layers) {
+            if (!shown.has(id) && !reopenHistoryLayer(id)) return 'skip';
+          }
+          return;
+        }
+        const before = capture().snapshot;
+        const location = target.discoveryLocation;
+        if (
+          location &&
+          location.scope === latest.current.discovery?.scope &&
+          !sameDiscoveryLocation(location, before.discoveryLocation)
+        )
+          restoreDiscoveryLocation(location);
+        const searchOnly = searchOnlyTransition(before, target);
         setSearchRoute(target.search);
         if (searchOnly) return;
         const { workspace, sources } = latest.current;
-        for (const layer of latest.current.layers ?? []) {
-          if (layer.id !== 'external-sources' && layer.open && !target.layers.includes(layer.id)) layer.dismiss();
+        for (const layer of openLayers(latest.current.layers)) {
+          if (layer.id !== 'external-sources' && !target.layers.includes(layer.id)) layer.dismiss();
         }
         if (streamReturn.current) {
           sources.closeStream?.();
@@ -206,17 +270,34 @@ export function useAppBrowserNavigation(options: {
     };
   }, [options.enabled, capture]);
 
-  useLayoutEffect(() => {
-    if (!getSearchRoute() && (options.state.navigationPending || (options.sources.open && options.sources.loading)))
-      return;
+  const sync = useCallback(() => {
+    const { state, sources } = latest.current;
+    if (!getSearchRoute() && (state.navigationPending || (sources.open && sources.loading))) return;
     const entry = capture();
-    if (entry.snapshot.search) lastSearch.current = entry.snapshot;
-    else {
+    if (entry.snapshot.search) {
+      if (lastSearch.current?.search === entry.snapshot.search) {
+        // Keep the origin if a destination updates the underlying screen before the overlay closes.
+        entry.snapshot.discoveryLocation = lastSearch.current.discoveryLocation;
+      } else if (entry.snapshot.discoveryLocation) {
+        history.current?.refreshCurrent(capture(false));
+      }
+      lastSearch.current = entry.snapshot;
+    } else {
       // Async book resolution briefly exposes the workspace underneath search before the actual detail opens.
       const origin = lastSearch.current;
-      if (origin && isSearchResultTransition(origin.search) && searchOnlyTransition(origin, entry.snapshot)) return;
+      if (
+        origin &&
+        isSearchResultTransition(origin.search) &&
+        sameDiscoveryLocation(origin.discoveryLocation, entry.snapshot.discoveryLocation) &&
+        searchOnlyTransition(origin, entry.snapshot)
+      )
+        return;
       lastSearch.current = undefined;
     }
     history.current?.record(entry);
-  });
+  }, [capture]);
+
+  useLayoutEffect(sync);
+  // Screen menus open and close without rendering the app root.
+  useLayoutEffect(() => subscribeHistoryLayers(sync), [sync]);
 }

@@ -640,6 +640,7 @@
       "component": "sharp-libvips 1.2.4 build input",
       "url": "https://github.com/lovell/libimagequant/archive/v2.4.1.tar.gz",
       "file": "vips-6dcbd089a8-v2.4.1.tar.gz",
+      "retained": true,
       "scope": ["server"],
       "sha256": "47d2a84b7b1052975c9d50a3d4e3cacbf57b43d84a4c3131210848ead9964dfb",
       "notices": [

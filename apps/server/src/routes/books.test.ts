@@ -3,11 +3,16 @@ import pg from 'pg';
 import { resourceEntityRevision } from '@boaa/text-core/identity/sync';
 import { appWithBooks } from './books/books-route-test-harness.js';
 
-function mockPositionTransaction(pool: pg.Pool) {
+function mockPositionTransaction(pool: pg.Pool, bookId = 'book_1') {
   const client = {
     query: vi.fn(async (sql: string, params?: unknown[]) => {
       if (['begin', 'commit', 'rollback'].includes(sql) || sql.startsWith('select pg_advisory_xact_lock'))
         return { rows: [], rowCount: 0 };
+      if (sql.startsWith('select active_content_revision_id from library_books')) {
+        expect(sql).toContain('user_id = $2 and deleted_at is null for update');
+        expect(params).toEqual([bookId, 'user_test']);
+        return { rows: bookId === 'book_1' ? [{ active_content_revision_id: 'revision_1' }] : [] };
+      }
       return pool.query(sql, params);
     }),
     release: vi.fn(),
@@ -408,6 +413,7 @@ describe('book routes', () => {
     expect(pool.query).toHaveBeenCalledTimes(2);
     expect(transaction.query.mock.calls.map(([sql]) => sql.trim().split(/\s+/)[0])).toEqual([
       'begin',
+      'select',
       'select',
       'with',
       'insert',
@@ -838,12 +844,6 @@ describe('book routes', () => {
   it('rejects direct reader mutations for missing server book or chapter before writes', async () => {
     const pool = {
       query: vi.fn(async (sql: string, params?: unknown[]) => {
-        if (sql.includes('insert into reading_positions')) {
-          expect(params?.[0]).toBe('missing_book');
-          expect(params?.[1]).toBe('user_test');
-          expect(params?.[2]).toBe('missing_chapter');
-          return { rows: [{ chapter_found: false, applied: false, read_applied: false }] };
-        }
         expect(sql).toContain('select exists(');
         expect(sql).toContain('from chapters c');
         expect(params?.[0]).toBe('missing_book');
@@ -852,7 +852,7 @@ describe('book routes', () => {
         return { rows: [{ exists: false }] };
       }),
     } as unknown as pg.Pool;
-    const transaction = mockPositionTransaction(pool);
+    const transaction = mockPositionTransaction(pool, 'missing_book');
     const app = await appWithBooks(pool);
     const timestamp = '2026-07-05T00:08:00.000Z';
 
@@ -909,9 +909,11 @@ describe('book routes', () => {
         payload: item.payload,
       });
       expect(response.statusCode).toBe(404);
-      expect(response.json()).toEqual({ error: 'book or chapter not found' });
+      expect(response.json()).toEqual({
+        error: item.method === 'PATCH' ? 'book not found' : 'book or chapter not found',
+      });
     }
-    expect(pool.query).toHaveBeenCalledTimes(cases.length);
+    expect(pool.query).toHaveBeenCalledTimes(cases.length - 1);
     expect(transaction.query).toHaveBeenLastCalledWith('rollback');
     expect(transaction.release).toHaveBeenCalledOnce();
 

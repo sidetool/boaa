@@ -1,5 +1,5 @@
 import { parseDecodedNovelTextForImportCooperatively } from '../../services/import/cooperative-import-parser';
-import { hashSync, stableId } from '../../domain/hash';
+import { legacySourceIdentity } from '../../domain/legacy-source-identity';
 import type { Paragraph, ParagraphPage, ReaderSettings, Chapter } from '../../domain/types';
 import type { ReaderBodyRepository } from '../../repositories/reader-repository';
 import { PARAGRAPHS_PER_PAGE } from '../../repositories/reader-defaults';
@@ -23,7 +23,7 @@ export async function sourceTextDocument(input: {
   signal?: AbortSignal;
   onPosition?: (position: { paragraphIndex: number; offset: number; textHash: string; count: number }) => Promise<void>;
 }) {
-  const hash = hashSync(input.text);
+  const hash = legacySourceIdentity.textHash(input.text);
   const checkpoint = async () => {
     input.signal?.throwIfAborted();
     await yieldToReader();
@@ -35,9 +35,9 @@ export async function sourceTextDocument(input: {
     hash,
     { chapterSplitMode: 'single', shouldCancel: () => Boolean(input.signal?.aborted), yieldControl: checkpoint },
   );
-  const id = stableId('source_text', input.workId);
-  const chapterId = stableId('source_text_chapter', `${input.workId}:${input.episodeId}`);
-  const revision = stableId('source_text_revision', `${chapterId}:${hash}`);
+  const id = legacySourceIdentity.textWork(input.workId);
+  const chapterId = legacySourceIdentity.textChapter(input.workId, input.episodeId);
+  const revision = legacySourceIdentity.textRevision(chapterId, hash);
   let entry;
   for await (const value of parsed.consumeChapterParagraphs()) {
     entry = value;
@@ -57,7 +57,7 @@ export async function sourceTextDocument(input: {
   for (const p of entry.paragraphs) {
     paragraphs.push({
       ...p,
-      id: stableId('source_text_paragraph', `${chapterId}:${hash}:${p.index}`),
+      id: legacySourceIdentity.textParagraph(chapterId, hash, p.index),
       novelId: id,
       chapterId,
     });
@@ -66,7 +66,7 @@ export async function sourceTextDocument(input: {
   const novel = { ...parsed.novel, id, title: input.title, activeContentRevisionId: revision, totalChapters: 3 };
   // Downloads reconstruct text from parsed paragraphs. Ignore only that representation change;
   // actual paragraph edits still invalidate offsets. Keep a fallback for existing raw-text keys.
-  const paragraphHash = hashSync(paragraphs.map((paragraph) => paragraph.text).join('\n\n'));
+  const paragraphHash = legacySourceIdentity.textHash(paragraphs.map((paragraph) => paragraph.text).join('\n\n'));
   const historyKey = `${input.historyKey}:text:${paragraphHash}`;
   const saved = input.fromStart
     ? undefined

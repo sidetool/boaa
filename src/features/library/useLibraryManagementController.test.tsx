@@ -92,7 +92,9 @@ describe('useLibraryManagementController metadata saves', () => {
     const mounted = await harness({ current });
 
     act(() => mounted.controller.openMetadata(base));
-    await act(async () => mounted.controller.saveBookDetails(base, { title: '새 제목' }, { kind: 'keep' }));
+    await act(async () => {
+      await mounted.controller.saveBookDetails(base, { title: '새 제목' }, { kind: 'keep' });
+    });
 
     expect(mounted.catalog.patchMetadata).toHaveBeenCalledWith('book-1', { title: '새 제목' }, 2);
     expect(mounted.controller.panel).toBeUndefined();
@@ -105,7 +107,9 @@ describe('useLibraryManagementController metadata saves', () => {
     const mounted = await harness({ current });
 
     act(() => mounted.controller.openMetadata(base));
-    await act(async () => mounted.controller.saveBookDetails(base, { author: '직접 입력 작가' }, { kind: 'keep' }));
+    await act(async () => {
+      await mounted.controller.saveBookDetails(base, { author: '직접 입력 작가' }, { kind: 'keep' });
+    });
 
     expect(mounted.catalog.patchMetadata).not.toHaveBeenCalled();
     expect(mounted.controller.panel).toMatchObject({ kind: 'metadata', book: current });
@@ -130,8 +134,8 @@ describe('useLibraryManagementController metadata saves', () => {
     const mounted = await harness({ current: base, patchMetadata });
 
     act(() => mounted.controller.openMetadata(base));
-    let first!: Promise<void>;
-    let second!: Promise<void>;
+    let first!: Promise<unknown>;
+    let second!: Promise<unknown>;
     act(() => {
       first = mounted.controller.saveBookDetails(base, { title: '새 제목' }, { kind: 'keep' });
       second = mounted.controller.saveBookDetails(base, { title: '새 제목' }, { kind: 'keep' });
@@ -164,12 +168,16 @@ describe('useLibraryManagementController metadata saves', () => {
     const mounted = await harness({ current, getNovel: async () => current, patchMetadata });
 
     act(() => mounted.controller.openMetadata(staleCard));
-    await act(async () => mounted.controller.saveBookDetails(staleCard, { title: '두 번째 제목' }, { kind: 'keep' }));
+    await act(async () => {
+      await mounted.controller.saveBookDetails(staleCard, { title: '두 번째 제목' }, { kind: 'keep' });
+    });
 
     act(() => mounted.controller.openMetadata(staleCard));
     const reopened = mounted.controller.panel?.kind === 'metadata' ? mounted.controller.panel.book : undefined;
     expect(reopened).toMatchObject({ title: '두 번째 제목', metadataRevision: 2 });
-    await act(async () => mounted.controller.saveBookDetails(reopened!, { title: '세 번째 제목' }, { kind: 'keep' }));
+    await act(async () => {
+      await mounted.controller.saveBookDetails(reopened!, { title: '세 번째 제목' }, { kind: 'keep' });
+    });
 
     expect(patchMetadata).toHaveBeenNthCalledWith(1, 'book-1', { title: '두 번째 제목' }, 1);
     expect(patchMetadata).toHaveBeenNthCalledWith(2, 'book-1', { title: '세 번째 제목' }, 2);
@@ -201,7 +209,9 @@ describe('useLibraryManagementController metadata saves', () => {
     const mounted = await harness({ current, getNovel: async () => current, patchMetadata });
 
     act(() => mounted.controller.openMetadata(base));
-    await act(async () => mounted.controller.saveBookDetails(base, { title: '새 제목' }, { kind: 'keep' }));
+    await act(async () => {
+      await mounted.controller.saveBookDetails(base, { title: '새 제목' }, { kind: 'keep' });
+    });
 
     expect(patchMetadata).toHaveBeenNthCalledWith(1, 'book-1', { title: '새 제목' }, 1);
     expect(patchMetadata).toHaveBeenNthCalledWith(2, 'book-1', { title: '새 제목' }, 2);
@@ -219,7 +229,9 @@ describe('useLibraryManagementController metadata saves', () => {
     const mounted = await harness({ current, getNovel: async () => current, patchMetadata });
 
     act(() => mounted.controller.openMetadata(base));
-    await act(async () => mounted.controller.saveBookDetails(base, { title: '내 제목' }, { kind: 'keep' }));
+    await act(async () => {
+      await mounted.controller.saveBookDetails(base, { title: '내 제목' }, { kind: 'keep' });
+    });
 
     expect(patchMetadata).toHaveBeenCalledOnce();
     expect(mounted.controller.panel).toMatchObject({
@@ -248,8 +260,8 @@ describe('useLibraryManagementController metadata saves', () => {
     const mounted = await harness({ current, assets, getNovel: async () => current });
 
     act(() => mounted.controller.openMetadata(base));
-    await act(async () =>
-      mounted.controller.saveBookDetails(
+    await act(async () => {
+      await mounted.controller.saveBookDetails(
         base,
         {},
         {
@@ -266,8 +278,8 @@ describe('useLibraryManagementController metadata saves', () => {
             positionY: 50,
           },
         },
-      ),
-    );
+      );
+    });
 
     expect(saveCover).toHaveBeenCalledOnce();
     expect(mounted.controller.panel).toMatchObject({
@@ -296,7 +308,9 @@ describe('useLibraryManagementController metadata saves', () => {
     const mounted = await harness({ current, assets, getNovel: async () => current });
 
     act(() => mounted.controller.openMetadata(base));
-    await act(async () => mounted.controller.saveBookDetails(base, {}, { kind: 'remove' }));
+    await act(async () => {
+      await mounted.controller.saveBookDetails(base, {}, { kind: 'remove' });
+    });
 
     expect(removeCover).toHaveBeenCalledOnce();
     expect(mounted.controller.panel).toMatchObject({
@@ -563,4 +577,75 @@ it('ignores a previous account catalog response after switching repositories', a
   } finally {
     act(() => root.unmount());
   }
+});
+
+describe('book editor shelf edits', () => {
+  const shelves = [
+    { id: 'fantasy', name: '판타지' },
+    { id: 'done', name: '완결' },
+  ] as Shelf[];
+
+  it('keeps the editor open without a success notice or metadata write when a shelf change fails', async () => {
+    const base = novel();
+    const mounted = await harness({ current: base, listShelves: vi.fn(async () => shelves) });
+    let offline = true;
+    const applied: unknown[] = [];
+    mounted.catalog.setShelfMembership = vi.fn(async (...args) => {
+      if (offline && args[0] === 'fantasy') throw new Error('IndexedDB write aborted');
+      applied.push(args);
+    });
+    act(() => mounted.controller.openMetadata(base));
+    const edits = [
+      { shelfId: 'fantasy', included: true, catalog: true },
+      { shelfId: 'done', included: true, catalog: true },
+    ];
+    let result: unknown;
+    await act(async () => {
+      result = await mounted.controller.saveBookDetails(base, { title: '새 제목' }, { kind: 'keep' }, edits);
+    });
+
+    expect(result).toEqual({ saved: false, failedShelfIds: ['fantasy'] });
+    expect(applied).toEqual([['done', 'book-1', true]]);
+    expect(mounted.catalog.patchMetadata).not.toHaveBeenCalled();
+    expect(mounted.controller.panel).toMatchObject({ kind: 'metadata' });
+    expect(mounted.controller.error).toBe(
+      '‘판타지’ 책장을 바꾸지 못해 작품 정보도 저장하지 않았어요. 고른 내용은 그대로 두었으니 다시 저장해 주세요.',
+    );
+    expect(mounted.notify).not.toHaveBeenCalledWith(expect.anything(), 'success');
+
+    offline = false;
+    await act(async () => {
+      result = await mounted.controller.saveBookDetails(base, { title: '새 제목' }, { kind: 'keep' }, [edits[0]!]);
+    });
+    expect(result).toEqual({ saved: true, failedShelfIds: [] });
+    expect(mounted.catalog.patchMetadata).toHaveBeenCalledOnce();
+    expect(mounted.controller.panel).toBeUndefined();
+    expect(mounted.notify).toHaveBeenLastCalledWith('책 정보를 저장했습니다.', 'success');
+    await act(async () => mounted.renderer.unmount());
+  });
+
+  it('removes an inherited subscription shelf and reports a failed detach as unsaved', async () => {
+    const base = novel();
+    const mounted = await harness({ current: base, listShelves: vi.fn(async () => shelves) });
+    mounted.catalog.setShelfMembership = vi.fn(async () => undefined);
+    const detach = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+    act(() => mounted.controller.openMetadata(base));
+    const edit = { shelfId: 'done', included: false, catalog: false, detachLinked: detach };
+    let result: unknown;
+    await act(async () => {
+      result = await mounted.controller.saveBookDetails(base, {}, { kind: 'keep' }, [edit]);
+    });
+    expect(result).toEqual({ saved: false, failedShelfIds: ['done'] });
+    expect(mounted.controller.error).toBe(
+      '‘완결’ 책장을 바꾸지 못했어요. 고른 내용은 그대로 두었으니 다시 저장해 주세요.',
+    );
+    expect(mounted.catalog.setShelfMembership).not.toHaveBeenCalled();
+    await act(async () => {
+      result = await mounted.controller.saveBookDetails(base, {}, { kind: 'keep' }, [edit]);
+    });
+    expect(result).toEqual({ saved: true, failedShelfIds: [] });
+    expect(detach).toHaveBeenCalledTimes(2);
+    expect(mounted.controller.panel).toBeUndefined();
+    await act(async () => mounted.renderer.unmount());
+  });
 });

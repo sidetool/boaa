@@ -3,6 +3,7 @@ import type { ReaderBodyRepository } from '../../repositories/reader-repository'
 import { PARAGRAPHS_PER_PAGE } from '../../repositories/reader-defaults';
 import { ParagraphPageCache } from './paragraph-page-cache';
 import { loadSharedParagraphPage } from './shared-paragraph-pages';
+import { MissingCatalogChapterError } from './missing-catalog-chapter';
 
 export interface ContinuousTextChapter {
   readonly chapter: Chapter;
@@ -31,7 +32,7 @@ export class ContinuousTextWindow {
   private readonly controller = new AbortController();
   private readonly pending = new Map<-1 | 1, Promise<void>>();
   private readonly exhausted = new Set<-1 | 1>();
-  private readonly errors = new Map<-1 | 1, string>();
+  private readonly errors = new Map<-1 | 1, 'retry' | 'open-list'>();
   private alive = true;
   private preparingId?: string;
   private trimScheduled = false;
@@ -63,6 +64,9 @@ export class ContinuousTextWindow {
         : this.pending.has(direction)
           ? 'loading'
           : 'ready';
+  }
+  needsChapterList(direction: -1 | 1): boolean {
+    return this.errors.get(direction) === 'open-list';
   }
   row(index: number): ContinuousTextRow | undefined {
     let start = 0;
@@ -281,8 +285,7 @@ export class ContinuousTextWindow {
         this.updateRowKeys();
       })
       .catch((error) => {
-        if (this.alive)
-          this.errors.set(direction, error instanceof Error ? error.message : '회차를 불러오지 못했습니다.');
+        if (this.alive) this.errors.set(direction, error instanceof MissingCatalogChapterError ? 'open-list' : 'retry');
       })
       .finally(() => {
         this.preparingId = undefined;

@@ -8,7 +8,9 @@ import { actions, model, novel } from '../test-fixtures';
 import { getHomeActive, setHomeActive } from '../home/route';
 import type { UiNextShellProps } from '../shell/contract';
 import type { UiNextSearchScreenProps } from './contract';
-import { getSearchRoute, openSearch, setSearchRoute } from './route';
+import { rememberDiscoverySourceDestination } from '../../features/discovery/source-view-navigation';
+import { useDiscoveryScreenState } from '../../features/discovery/useDiscoveryScreenState';
+import { closeSearch, getSearchRoute, leaveSearchForResult, openSearch, setSearchRoute } from './route';
 import { closePluginView, openPluginView, usePluginViewRoute } from '../plugins/view-route';
 import { usePluginSearchRequests, PLUGIN_SEARCH_EVENT } from '../plugins/plugin-search-requests';
 
@@ -291,5 +293,115 @@ it('keeps the search entry immediately before a result whose detail opens after 
     expect(notify).not.toHaveBeenCalled();
   } finally {
     act(() => renderer?.unmount());
+  }
+});
+
+it.each(['first', 'second'])('restores search and discovery on Back/Forward with original tab %s', async (tab) => {
+  const window = browser();
+  vi.stubGlobal('window', window);
+  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
+    callback();
+    return 0;
+  });
+  const scope = 'search-discovery-history-' + tab;
+  const state = testWorkspaceState({ view: 'library' });
+  const options = {
+    enabled: true,
+    state,
+    workspace: { getSnapshot: () => state, cancelNavigation: vi.fn() },
+    sources: {
+      open: false,
+      close: vi.fn(),
+      sources: ['a', 'b'].map((id) => ({ id, kind: 'catalog' })),
+      libraryWorks: [],
+    },
+    discovery: {
+      scope,
+      active: true,
+      setActive: vi.fn(),
+      session: { railPositions: new Map() },
+      config: { tabs: ['first', 'second'].map((id) => ({ id, sections: [], hidden: false })) },
+    },
+    getNovel: vi.fn(),
+    notify: vi.fn(),
+  };
+  let view!: ReturnType<typeof useDiscoveryScreenState>;
+  function Discovery() {
+    view = useDiscoveryScreenState({
+      discovery: options.discovery,
+      sources: options.sources,
+      library: {},
+      open: vi.fn(),
+    } as unknown as Parameters<typeof useDiscoveryScreenState>[0]);
+    return null;
+  }
+  function Harness() {
+    useAppBrowserNavigation(options as unknown as Parameters<typeof useAppBrowserNavigation>[0]);
+    return createElement(Discovery);
+  }
+  let renderer!: ReactTestRenderer;
+  const choose = (sourceId: string, query: string) => {
+    let destination!: ReturnType<typeof rememberDiscoverySourceDestination>;
+    act(() => {
+      destination = rememberDiscoverySourceDestination(
+        scope,
+        { id: sourceId, sourceId, title: sourceId, mode: 'popular' },
+        query,
+      );
+      leaveSearchForResult();
+    });
+    return destination;
+  };
+  act(() => {
+    renderer = create(createElement(Harness));
+  });
+  try {
+    if (tab === 'second') act(() => view.selectTab('second'));
+    act(() => openSearch('same query'));
+    const searchA = getSearchRoute();
+    const a = choose('a', 'same query');
+    expect(view.dedicated?.id).toBe(a.id);
+    act(() => openSearch('same query'));
+    const searchB = getSearchRoute();
+    const b = choose(tab === 'first' ? 'a' : 'b', 'same query');
+    expect(b.id).not.toBe(a.id);
+    expect(view.dedicated?.id).toBe(b.id);
+    expect(window.entries).toHaveLength(5);
+    await act(async () => window.history.back());
+    expect(getSearchRoute()).toBe(searchB);
+    expect(view.dedicated?.id).toBe(a.id);
+    await act(async () => closeSearch());
+    expect(getSearchRoute()).toBeUndefined();
+    expect(view.dedicated?.id).toBe(a.id);
+    await act(async () => window.history.back());
+    expect(getSearchRoute()).toBe(searchA);
+    expect(view.dedicated).toBeUndefined();
+    expect(view.selected).toBe(tab);
+    await act(async () => window.history.back());
+    expect(getSearchRoute()).toBeUndefined();
+    expect(view.selected).toBe(tab);
+    await act(async () => window.history.forward());
+    expect(getSearchRoute()).toBe(searchA);
+    await act(async () => window.history.forward());
+    expect(getSearchRoute()).toBeUndefined();
+    expect(view.dedicated?.id).toBe(a.id);
+    await act(async () => window.history.forward());
+    expect(getSearchRoute()).toBe(searchB);
+    await act(async () => window.history.forward());
+    expect(getSearchRoute()).toBeUndefined();
+    expect(view.dedicated?.id).toBe(b.id);
+    // The tab strip updates only its child; leaving with the browser must still save that selection.
+    const otherTab = tab === 'first' ? 'second' : 'first';
+    act(() => view.selectTab(otherTab));
+    await act(async () => window.history.back());
+    expect(getSearchRoute()).toBe(searchB);
+    await act(async () => window.history.forward());
+    expect(view.selected).toBe(otherTab);
+    expect(view.dedicated).toBeUndefined();
+    expect(options.workspace.cancelNavigation).not.toHaveBeenCalled();
+    expect(options.sources.close).not.toHaveBeenCalled();
+    expect(options.notify).not.toHaveBeenCalled();
+  } finally {
+    act(() => renderer.unmount());
   }
 });

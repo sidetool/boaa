@@ -353,10 +353,14 @@ export async function appWithAIRoutes(
   admissionRejection?: ProviderAdmissionFixture,
 ) {
   const app = Fastify({ logger: false });
+  const config = testConfig();
+  app.addHook('onRequest', async (request) => {
+    request.principal = { userId: config.defaultUserId, role: 'admin', authMethod: 'legacy-token' };
+  });
   await registerAIRoutes(
     app,
     providerQueue ? providerAttemptAwarePool(pool, admissionRejection) : pool,
-    testConfig(),
+    config,
     providerQueue,
   );
   return app;

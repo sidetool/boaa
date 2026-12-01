@@ -73,3 +73,31 @@ it('exposes saved read, menu read-state changes, deletion and caller-owned title
   expect(c.renameRelease).toHaveBeenCalledWith(saved, '새 제목');
   expect(actions.showReleaseDownload).toBe(false);
 });
+it('opens a release title in the current read mode only when the source account can serve it now', () => {
+  const release: ExternalSourceItemView = { ...item, release: { title: '2화' } };
+  const sources = [
+    { id: 'fixture.source', title: '소스', kind: 'catalog', origin: 'plugin', connection: { state: 'connected' } },
+  ] as ExternalSourceController['sources'];
+  const download = controller({ sources });
+  void sourceHubItemActions(release, download).rowOpen?.();
+  expect(download.importAndOpen).toHaveBeenCalledExactlyOnceWith(release);
+  const stream = controller({ sources, importBusy: true, canStreamItem: () => true });
+  void sourceHubItemActions(release, stream, { phase: 'downloading' } as ImportTaskView).rowOpen?.();
+  expect(stream.importAndOpen).toHaveBeenCalledExactlyOnceWith(release);
+  const blocked = [
+    sourceHubItemActions(release, controller({ sources, importBusy: true })),
+    sourceHubItemActions(release, controller({ sources }), {
+      phase: 'queued',
+    } as ImportTaskView),
+    sourceHubItemActions(
+      { ...release, importability: 'unsupported', importState: 'unsupported' },
+      controller({ sources }),
+    ),
+    sourceHubItemActions(release, controller({ sources: [] })),
+  ];
+  expect(blocked.map((actions) => actions.rowOpen)).toEqual([undefined, undefined, undefined, undefined]);
+  const saved = { ...release, localBookId: 'book', importState: 'imported' as const };
+  const offline = controller({ sources: [] });
+  void sourceHubItemActions(saved, offline).rowOpen?.();
+  expect(offline.openImported).toHaveBeenCalledExactlyOnceWith(saved);
+});

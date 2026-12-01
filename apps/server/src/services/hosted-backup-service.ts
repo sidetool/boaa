@@ -1,6 +1,17 @@
 import type { TaskProgressCallback } from '@boaa/contracts';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
+import path from 'node:path';
+import { AudiobookAudioStore } from './audiobook-audio.js';
+import {
+  checkBackupNarration,
+  checkNarrationReferences,
+  readBackupNarration,
+  describeBackupAudio,
+  loadBackupAudio,
+  protectReplacedNarration,
+  restoreBackupNarration,
+} from './hosted-backup-narration.js';
 import { Readable } from 'node:stream';
 import type { ServerConfig } from '../config.js';
 import { createEmptyVoiceCastingState } from '../../../../src/providers/voice-casting/state';
@@ -15,6 +26,7 @@ import {
   HOSTED_BACKUP_BOOK_TABLES,
   HOSTED_BACKUP_GLOBAL_TABLES,
   HOSTED_BACKUP_TABLES,
+  MAX_JSON_BYTES,
   type HostedBackupBook,
   type HostedBackupManifestV1,
   type HostedBackupStreamResult,
@@ -261,6 +273,7 @@ async function snapshotHostedData(pool: pg.Pool, userId: string) {
         }) satisfies HostedBookObjectRow,
     );
     const objects = [...sourceObjects, ...embeddedAssets, ...fontAssets];
+    const narration = await readBackupNarration(client, userId, bookIds, MAX_JSON_BYTES);
     await client.query('commit');
     const books: HostedBackupBook[] = catalog.rows.map((row) => ({
       id: String(row.id),
@@ -268,7 +281,7 @@ async function snapshotHostedData(pool: pg.Pool, userId: string) {
       activeContentRevisionId: row.active_content_revision_id ? String(row.active_content_revision_id) : undefined,
       title: String(row.title),
     }));
-    return { tables, objects, books, exportedAt: new Date().toISOString(), appVersion: APP_VERSION };
+    return { tables, narration, objects, books, exportedAt: new Date().toISOString(), appVersion: APP_VERSION };
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
     throw error;
@@ -283,7 +296,13 @@ export async function exportHostedBackup(
   signal?: AbortSignal,
   bufferedClient = false,
 ): Promise<HostedBackupStreamResult> {
-  const snapshot = await snapshotHostedData(pool, config.defaultUserId);
+  const data = await snapshotHostedData(pool, config.defaultUserId);
+  const store = () => new AudiobookAudioStore(path.join(config.dataDir, 'saved-audiobooks'));
+  const snapshot = {
+    ...data,
+    narration: Object.values(data.narration).some((rows) => rows.length) ? data.narration : undefined,
+    objects: [...data.objects, ...(await describeBackupAudio(data.narration, store, signal))],
+  };
   if (bufferedClient && snapshot.objects.reduce((n, o) => n + Number(o.size_bytes), 0) > 512 * 1024 ** 2)
     throw new Error('대용량 백업은 Self-host 웹에서 다운로드해 주세요.');
   const s3 = createS3Client(config);
@@ -292,6 +311,7 @@ export async function exportHostedBackup(
       snapshot,
       async (object) => {
         signal?.throwIfAborted();
+        if (object.asset_kind === 'saved_audio') return loadBackupAudio(object, store());
         const stored = await getObjectStream(s3, config, object.storage_key);
         const stop = () => stored.body.destroy(new Error('Backup download cancelled'));
         signal?.addEventListener('abort', stop, { once: true });
@@ -420,7 +440,13 @@ async function restoreSourceObjects(
       const object = sourceObjects.get(archivedObjectId);
       const bytes = parsed.assetBlobs.get(archivedObjectId);
       const asset = assetMetadata.get(archivedObjectId);
-      if (!object || !bytes || !asset || normalizedHash(object.raw_text_hash) !== asset.contentHash) {
+      if (
+        !object ||
+        (object.asset_kind && object.asset_kind !== 'source') ||
+        !bytes ||
+        !asset ||
+        normalizedHash(object.raw_text_hash) !== asset.contentHash
+      ) {
         throw new Error(`Backup source object is incomplete: ${archivedObjectId}`);
       }
       const existing = await client.query('select id from book_objects where raw_text_hash = $1 and user_id=$2', [
@@ -643,6 +669,9 @@ export async function restoreHostedBackup(
   const parsed = archive instanceof Uint8Array ? await parseHostedBackupArchive(archive) : archive;
   const books = bookRows(parsed);
   const bookIds = books.map((row) => String(row.id));
+  checkBackupNarration(parsed, config.defaultUserId, new Set(bookIds));
+  const store = () => new AudiobookAudioStore(path.join(config.dataDir, 'saved-audiobooks'));
+  const stagedAudioIds = new Set<string>();
   const client = await pool.connect();
   const stagedKeys: string[] = [];
   const publishedKeys: string[] = [];
@@ -718,6 +747,7 @@ export async function restoreHostedBackup(
       );
       if (foreign.rows.length) throw new Error('backup_contains_foreign_reference');
     }
+    await checkNarrationReferences(client, parsed);
     const foreignObjects = await client.query(
       'select 1 from book_objects where id=any($1::text[]) and user_id<>$2 limit 1',
       [parsed.objects.map((row) => row.id), config.defaultUserId],
@@ -727,6 +757,7 @@ export async function restoreHostedBackup(
     const conflicts = new Set(existing.keys());
     const resolutions = new Map(bookIds.map((bookId) => [bookId, resolutionFor(bookId, conflicts, options)] as const));
     const replacedBookIds = bookIds.filter((bookId) => resolutions.get(bookId) === 'replace');
+    await protectReplacedNarration(client, config.defaultUserId, replacedBookIds, parsed, store);
     const fontIds = (parsed.tables.get('user_fonts') ?? [])
       .map((row) => row.id)
       .filter((value): value is string => typeof value === 'string' && Boolean(value));
@@ -893,6 +924,17 @@ export async function restoreHostedBackup(
         [coverAssetId, bookId, config.defaultUserId],
       );
     }
+    restoredEntries += await restoreBackupNarration(
+      client,
+      config.defaultUserId,
+      parsed,
+      resolutions,
+      copyMaps,
+      rekeyValue,
+      store,
+      stagedAudioIds,
+      signal,
+    );
     await enqueueSupersededRestoreObjects(client, supersededObjects);
     await finalizeRestoreReservations(client, publishedKeys);
     signal.throwIfAborted();
@@ -908,6 +950,10 @@ export async function restoreHostedBackup(
     };
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
+    for (const id of stagedAudioIds)
+      await store()
+        .removeIfOrphan(client, id)
+        .catch(() => undefined);
     await enqueueObjectDeletions(pool, stagedKeys, 'backup_restore_failed').catch(() => undefined);
     throw error;
   } finally {

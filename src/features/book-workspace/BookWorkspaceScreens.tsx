@@ -5,7 +5,7 @@ import { WorkspaceSourceHubScreen as SourceHubScreen } from '../../ui-next/Works
 import { WorkspaceDiscoveryScreen as DiscoveryScreen } from '../../ui-next/WorkspaceDiscoveryScreen';
 import { WorkspaceChaptersScreen as ChaptersScreen } from '../../ui-next/WorkspaceChaptersScreen';
 import { UiNextWorkspace, WorkspaceLibraryScreen } from '../../ui-next/Workspace';
-import { libraryShelfMemberships } from './library-shelf-memberships';
+import { libraryShelfMemberships, useLinkedBookShelves } from './library-shelf-memberships';
 import { useLibraryWorkActions } from './use-library-work-actions';
 import { externalSelectionId } from '../library/library-batch';
 import type { SourceTextReaderOptions } from '../external-sources/SourceTextStreamReader';
@@ -132,6 +132,7 @@ export function BookWorkspaceScreens({
     () => libraryShelfMemberships(libraryManagement.memberships, externalSources.libraryWorks),
     [libraryManagement.memberships, externalSources.libraryWorks],
   );
+  const linkedShelves = useLinkedBookShelves(externalSources);
   const activeShelfBookIds = useMemo(
     () =>
       libraryManagement.activeShelfId
@@ -664,7 +665,11 @@ export function BookWorkspaceScreens({
       )}
       {libraryManagement.panel && (
         <Suspense fallback={null}>
-          <LibraryManagementPanel controller={libraryManagement} bookEnrichment={bookEnrichment} />
+          <LibraryManagementPanel
+            controller={libraryManagement}
+            bookEnrichment={bookEnrichment}
+            linkedShelves={linkedShelves}
+          />
         </Suspense>
       )}
     </UiNextWorkspace>

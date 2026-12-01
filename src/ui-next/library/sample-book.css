@@ -1,0 +1,12 @@
+.un-sample-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.un-sample-add-error {
+  color: var(--un-danger);
+  font-size: 13px;
+  line-height: 1.5;
+}

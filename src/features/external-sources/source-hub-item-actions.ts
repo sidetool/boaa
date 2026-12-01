@@ -1,7 +1,7 @@
 /** Item action data shared by classic and ui-next. Actions do not swallow errors or guard run():
  * callers preserve their existing error handling and honor disabled. releaseDownloadAction preserves
  * precedence: active task → retry → delete saved → unsupported → update/queue/read.
- * sourceHubItemActions returns download, read, import, addWork, open, remove, toggleSelection,
+ * sourceHubItemActions returns download, read, rowOpen, import, addWork, open, remove, toggleSelection,
  * menu actions and rename(title). Menu title editing UI remains the caller's responsibility.
  */
 import type { ExternalSourceController, ExternalSourceItemView } from './external-source-controller-contract';
@@ -17,6 +17,44 @@ export interface SourceHubAction {
 }
 export function canReadSourceItem(item: ExternalSourceItemView) {
   return Boolean(item.localBookId && (item.importState === 'imported' || item.importState === 'update_available'));
+}
+/** Remote reads need the item's own source account; saved releases open without it. */
+export function sourceAccountConnected(
+  item: Pick<ExternalSourceItemView, 'key'>,
+  controller: Pick<ExternalSourceController, 'sources'>,
+) {
+  const connection = controller.sources.find((source) => source.id === item.key.connectorId)?.connection;
+  return (
+    connection?.state === 'connected' && (connection.accountConnectionId ?? '') === (item.key.accountConnectionId ?? '')
+  );
+}
+export type SourceReadEntry =
+  | { readonly kind: 'saved' | 'stream' | 'download'; run(): void | Promise<void> }
+  | { readonly kind: 'blocked'; readonly reason: 'unsupported' | 'disconnected' | 'downloading' | 'waiting' };
+/**
+ * How "read this release" can proceed right now, shared by the release title and the work's read button.
+ * Saved releases open locally (also offline); others stream, or download then open when the importer is
+ * free. Download-then-open is not offered while this release or another one is downloading: the importer
+ * would only queue it and never open it.
+ */
+export function sourceReadEntry(
+  item: ExternalSourceItemView,
+  controller: ExternalSourceController,
+  task?: ImportTaskView,
+): SourceReadEntry {
+  if (canReadSourceItem(item)) return { kind: 'saved', run: () => controller.openImported(item) };
+  if (item.importState !== 'available' || !canSelectItem(item) || !item.release)
+    return { kind: 'blocked', reason: 'unsupported' };
+  if (!sourceAccountConnected(item, controller)) return { kind: 'blocked', reason: 'disconnected' };
+  if (controller.canStreamItem?.(item)) return { kind: 'stream', run: () => controller.importAndOpen(item) };
+  if (task && importTaskIsActive(task)) return { kind: 'blocked', reason: 'downloading' };
+  // Same gate as the trailing "download then read" icon.
+  if (controller.importBusy || controller.blockingBusy || controller.loading)
+    return { kind: 'blocked', reason: 'waiting' };
+  return { kind: 'download', run: () => controller.importAndOpen(item) };
+}
+function rowOpen(entry: SourceReadEntry) {
+  return entry.kind === 'blocked' ? undefined : entry.run;
 }
 export function releaseDownloadAction(
   item: ExternalSourceItemView,
@@ -140,6 +178,8 @@ export function sourceHubItemActions(
     showReleaseDownload:
       item.importState !== 'imported' || Boolean(task && importTaskIsActive(task)) || !controller.renameRelease,
     streamRead: () => controller.importAndOpen(item),
+    /** Title tap; undefined leaves the title disabled. Queue, cancel and retry stay on the trailing icon. */
+    rowOpen: rowOpen(sourceReadEntry(item, controller, task)),
     open: () => controller.openItem(item),
     remove: () => controller.removeItem(item),
     toggleSelection: () => controller.toggleItem(externalItemKeyId(item.key)),

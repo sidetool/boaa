@@ -145,6 +145,11 @@ export default function UiNextBackupSheet({ controller }: { controller: BackupFe
               />
             )}
           </PrefGroup>
+          <Notice>
+            {controller.scope === 'server'
+              ? '내 서재만 들어가요. 소스 연결, 확장 기능, API 키와 계정은 넣지 않으니 복원한 뒤 다시 연결해 주세요.'
+              : '소스 연결, 확장 기능과 API 키는 넣지 않으니 복원한 뒤 다시 연결해 주세요.'}
+          </Notice>
           {!canRestore && (
             <Notice>백업에서 복원하기는 지금은 서버 관리자만 할 수 있어요. 내 백업 파일은 보관해 두세요.</Notice>
           )}
@@ -210,6 +215,13 @@ export default function UiNextBackupSheet({ controller }: { controller: BackupFe
                       />
                     ))}
                   </PrefGroup>
+                  {replacing > 0 && (
+                    <Notice tone="warning">
+                      {controller.scope === 'server'
+                        ? '바꾸는 책은 읽던 위치와 주석까지 백업 때로 돌아가요. 저장한 오디오북이나 직접 고른 목소리가 백업에 없으면 지우지 않고 복원을 멈춰요. 그때는 ‘있는 책 그대로’나 ‘하나 더 추가’를 골라 주세요.'
+                        : '바꾸는 책은 읽던 위치와 주석까지 백업 때로 돌아가요.'}
+                    </Notice>
+                  )}
                 </>
               )}
             </PrefSection>

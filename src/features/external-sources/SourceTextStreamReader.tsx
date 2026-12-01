@@ -2,7 +2,7 @@ import { ContinuousSourceTextReader } from './ContinuousSourceTextReader';
 import { translationSnapshot } from '../translation/translation-snapshot';
 import { preloadBookWorkspaceReaderBody } from '../book-workspace/book-workspace-reader-preload';
 import { packageOperationMessage } from '../../extensions/packages/package-operation-error';
-import { stableId } from '../../domain/hash';
+import { legacySourceIdentity } from '../../domain/legacy-source-identity';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ReaderScreen from '../reader/ReaderScreen';
 import { ReaderScreenHandle, type ReaderScreenActions } from '../reader/reader-screen-contract';
@@ -287,7 +287,7 @@ export function SourceTextStreamReader(
           {
             ...chapter,
             id: props.nextEpisode
-              ? stableId('source_text_chapter', `${profileKey}:${props.nextEpisode.remoteId}`)
+              ? legacySourceIdentity.textChapter(profileKey, props.nextEpisode.remoteId)
               : `${chapter.id}:next`,
             index: 3,
             title: props.nextEpisode?.title ?? '다음 화',

@@ -48,6 +48,7 @@ async function readExportedManifest(archive: Blob): Promise<BackupManifestV1> {
 }
 
 export class RemoteBackupRepository implements BackupRepository {
+  readonly scope = 'server' as const;
   private staged?: { archive: Blob; id: string };
   constructor(private readonly client: RemoteApiClient) {}
 

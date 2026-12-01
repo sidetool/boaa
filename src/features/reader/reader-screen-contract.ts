@@ -68,6 +68,7 @@ export interface ReaderScreenModel {
     readonly pending?: import('../external-sources/use-source-library-open').SourceLibraryPending;
     readonly busy: boolean;
     readonly error?: string;
+    openListOnError?(): void;
     /** Streaming can discover the next chapter ID only after loading another catalog page. */
     readonly scope?: string;
     readonly nextScope?: string;
@@ -128,6 +129,7 @@ export interface ReaderScreenActions {
   readonly startTTS: (paragraphIndex: number) => void;
   readonly toggleTTS: (paragraphIndex: number) => void;
   readonly observeChapter?: (chapter: Chapter) => void;
+  readonly chapterRead?: (chapter: Chapter, contentRevisionId: string | undefined, updatedAt: string) => void;
   readonly modeChanged: (mode: ReaderMode) => void;
   readonly locationCommitted: (location: ReaderLocationSnapshot, bookProgress: number, updatedAt: string) => void;
   readonly locationPersistenceFailed: (error: unknown) => void;

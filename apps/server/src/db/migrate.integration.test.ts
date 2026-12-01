@@ -7,9 +7,13 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { ProviderJobAdmissionLimits } from '../config.js';
 import { ProviderJobAdmissionError, prepareAdmittedProviderAttempt } from '../services/provider-job-admission/index.js';
+import {
+  postgresTestSchemaUrl,
+  sharedPostgresTestHarness,
+} from '../services/id-v2-migration/postgres-integration-harness.js';
 import { MIGRATION_ADVISORY_LOCK_KEY, MIGRATION_LEDGER_TABLE, loadMigrations, migrateDatabase } from './migrate.js';
 
 const { Pool } = pg;
@@ -198,6 +202,8 @@ async function startDockerPostgres(): Promise<PostgresHarness | undefined> {
       '--publish',
       `127.0.0.1:${port}:5432`,
       'postgres:16-alpine',
+      'postgres',
+      '-F', // Match the disposable local cluster. These tests cover transaction rollback and schema changes.
     ],
     120_000,
   );
@@ -226,8 +232,7 @@ async function startPostgresHarness(): Promise<PostgresHarness | undefined> {
     process.env.NOVELDESK_TEST_DATABASE_URL ??
     process.env.POSTGRES_TEST_URL;
   if (externalUrl) {
-    await waitForPostgres(externalUrl);
-    return { source: 'environment', url: externalUrl, async stop() {} };
+    return sharedPostgresTestHarness(externalUrl);
   }
 
   const localDirectory = await findLocalPostgresDirectory();
@@ -249,25 +254,39 @@ function quoteIdentifier(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
 }
 
+async function createIsolatedSchema(harness: PostgresHarness, label: string) {
+  const schema = `${label}_${randomUUID().replaceAll('-', '')}`.toLowerCase();
+  const admin = new Pool({ connectionString: harness.url, max: 2 });
+  try {
+    await admin.query(`create schema ${quoteIdentifier(schema)}`);
+  } catch (error) {
+    await admin.end();
+    throw error;
+  }
+  const pool = new Pool({ connectionString: postgresTestSchemaUrl(harness, schema), max: 4 });
+  return {
+    pool,
+    async close() {
+      try {
+        await pool.end();
+        await admin.query(`drop schema if exists ${quoteIdentifier(schema)} cascade`);
+      } finally {
+        await admin.end();
+      }
+    },
+  };
+}
+
 async function withIsolatedSchema<T>(
   harness: PostgresHarness,
   label: string,
   callback: (pool: pg.Pool) => Promise<T>,
 ): Promise<T> {
-  const schema = `${label}_${randomUUID().replaceAll('-', '')}`.toLowerCase();
-  const admin = new Pool({ connectionString: harness.url, max: 2 });
-  await admin.query(`create schema ${quoteIdentifier(schema)}`);
-
-  const connectionUrl = new URL(harness.url);
-  connectionUrl.searchParams.set('options', `-csearch_path=${schema},public`);
-  const pool = new Pool({ connectionString: connectionUrl.toString(), max: 4 });
-
+  const fixture = await createIsolatedSchema(harness, label);
   try {
-    return await callback(pool);
+    return await callback(fixture.pool);
   } finally {
-    await pool.end();
-    await admin.query(`drop schema if exists ${quoteIdentifier(schema)} cascade`);
-    await admin.end();
+    await fixture.close();
   }
 }
 
@@ -635,9 +654,22 @@ describeWithPostgres('versioned PostgreSQL migrations', () => {
     });
   });
 
-  test('serializes concurrent per-user admission and enforces the active-attempt limit', async () => {
-    await withIsolatedSchema(postgres, 'admission_concurrent', async (pool) => {
-      await migrateDatabase(pool);
+  describe.sequential('provider admission', () => {
+    let fixture: Awaited<ReturnType<typeof createIsolatedSchema>>;
+    beforeAll(async () => {
+      fixture = await createIsolatedSchema(postgres, 'admission');
+      await migrateDatabase(fixture.pool);
+    }, 90_000);
+    beforeEach(async () => {
+      // These scenarios exercise admission on the current schema. Cascade only their synthetic account and attempts.
+      await fixture.pool.query("delete from users where id = 'admission-user'");
+    });
+    afterAll(async () => {
+      await fixture?.close();
+    }, 45_000);
+
+    test('serializes concurrent per-user admission and enforces the active-attempt limit', async () => {
+      const { pool } = fixture;
       await seedAdmissionJobs(pool, ['job-a', 'job-b']);
 
       const blocker = await pool.connect();
@@ -678,12 +710,10 @@ describeWithPostgres('versioned PostgreSQL migrations', () => {
       });
       expect(attempts.rows).toHaveLength(1);
       expect(jobs.rows.filter((row) => row.status === 'failed')).toHaveLength(1);
-    });
-  }, 30_000);
+    }, 30_000);
 
-  test('moves a limited book workflow to a structured retryable review target', async () => {
-    await withIsolatedSchema(postgres, 'admission_workflow', async (pool) => {
-      await migrateDatabase(pool);
+    test('moves a limited book workflow to a structured retryable review target', async () => {
+      const { pool } = fixture;
       await seedAdmissionJobs(pool, ['job-blocker', 'job-workflow']);
       await pool.query(`
         insert into book_ai_workflows (
@@ -737,12 +767,10 @@ describeWithPostgres('versioned PostgreSQL migrations', () => {
         },
       });
       expect(book.rows).toEqual([{ analysis_status: 'needs_review' }]);
-    });
-  }, 30_000);
+    }, 30_000);
 
-  test('does not charge duplicate enqueue of one current attempt twice', async () => {
-    await withIsolatedSchema(postgres, 'admission_duplicate', async (pool) => {
-      await migrateDatabase(pool);
+    test('does not charge duplicate enqueue of one current attempt twice', async () => {
+      const { pool } = fixture;
       await seedAdmissionJobs(pool, ['job-duplicate']);
 
       const [first, duplicate] = await Promise.all([
@@ -755,12 +783,10 @@ describeWithPostgres('versioned PostgreSQL migrations', () => {
       expect(first).toEqual(duplicate);
       expect(attempts.rows).toHaveLength(1);
       expect(job.rows).toEqual([{ attempt_count: 1 }]);
-    });
-  }, 30_000);
+    }, 30_000);
 
-  test('uses a rolling minute window and admits again after its oldest attempt expires', async () => {
-    await withIsolatedSchema(postgres, 'admission_minute', async (pool) => {
-      await migrateDatabase(pool);
+    test('uses a rolling minute window and admits again after its oldest attempt expires', async () => {
+      const { pool } = fixture;
       await seedAdmissionJobs(pool, ['job-minute-a', 'job-minute-b', 'job-minute-c']);
       const limits = admissionLimits({ maxAttemptsPerMinute: 1 });
 
@@ -776,12 +802,10 @@ describeWithPostgres('versioned PostgreSQL migrations', () => {
       );
 
       await expect(prepareAdmittedProviderAttempt(pool, 'job-minute-c', limits)).resolves.toBeDefined();
-    });
-  }, 30_000);
+    }, 30_000);
 
-  test('resets the coarse attempt budget at the UTC day boundary', async () => {
-    await withIsolatedSchema(postgres, 'admission_day', async (pool) => {
-      await migrateDatabase(pool);
+    test('resets the coarse attempt budget at the UTC day boundary', async () => {
+      const { pool } = fixture;
       await seedAdmissionJobs(pool, ['job-day-a', 'job-day-b', 'job-day-c']);
       const limits = admissionLimits({ maxAttemptsPerUtcDay: 1 });
 
@@ -800,12 +824,10 @@ describeWithPostgres('versioned PostgreSQL migrations', () => {
         limit: 'attempts_per_utc_day',
         retryAfterSeconds: expect.any(Number),
       });
-    });
-  }, 30_000);
+    }, 30_000);
 
-  test('charges each admitted retry while rejected retries create no attempt', async () => {
-    await withIsolatedSchema(postgres, 'admission_retry', async (pool) => {
-      await migrateDatabase(pool);
+    test('charges each admitted retry while rejected retries create no attempt', async () => {
+      const { pool } = fixture;
       await seedAdmissionJobs(pool, ['job-retry']);
       const limits = admissionLimits({ maxAttemptsPerUtcDay: 2 });
 
@@ -829,8 +851,8 @@ describeWithPostgres('versioned PostgreSQL migrations', () => {
           error_code: 'provider_job_admission_rejected',
         },
       ]);
-    });
-  }, 30_000);
+    }, 30_000);
+  });
 });
 
 if (!harness) {

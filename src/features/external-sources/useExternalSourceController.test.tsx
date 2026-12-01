@@ -2194,13 +2194,20 @@ describe('useExternalSourceController remote updates', () => {
     await act(async () => harness.renderer.unmount());
   });
 
-  it('opens a local serialized comic as a release list even without a remote collection link', async () => {
+  it('opens a saved local comic release without asking for an external source connection', async () => {
     const chapters = [
       testChapter(1, { documentSectionId: 'local:01', documentSectionTitle: '01화', documentSectionIndex: 1 }),
       testChapter(2, { documentSectionId: 'local:02', documentSectionTitle: '02화', documentSectionIndex: 2 }),
     ];
-    const harness = await createHarness({ downloadedContent: '기존 원격 원문', chapters });
     const serialized = novel({ format: 'image_archive', documentSectionCount: 2, totalChapters: 2 });
+    const harness = await createHarness({
+      downloadedContent: '기존 원격 원문',
+      chapters,
+      novelOverrides: serialized,
+      assets: {} as BookAssetRepository,
+      getParagraphPage: vi.fn(),
+    });
+    const status = vi.spyOn(harness.registry, 'getExternalSourceStatus');
 
     await act(async () => {
       await harness.controller.showLocalSeries(serialized);
@@ -2208,10 +2215,19 @@ describe('useExternalSourceController remote updates', () => {
 
     expect(harness.controller.open).toBe(true);
     expect(harness.controller.localSeriesNovel?.id).toBe(serialized.id);
+    await harness.refreshLibrary(1);
     expect(harness.controller.items).toMatchObject([
       { title: '01화', importState: 'imported', localBookId: serialized.id },
       { title: '02화', importState: 'imported', localBookId: serialized.id },
     ]);
+    const second = harness.controller.items[1]!;
+    await act(async () => harness.controller.openImported(second));
+
+    expect(status).not.toHaveBeenCalledWith(second.key.connectorId, expect.anything());
+    expect(harness.openNovel).toHaveBeenCalledWith(expect.objectContaining({ id: serialized.id }), {
+      documentSectionId: 'local:02',
+      documentSectionTitle: '02화',
+    });
     await act(async () => harness.renderer.unmount());
   });
 

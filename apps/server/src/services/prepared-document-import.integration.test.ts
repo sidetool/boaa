@@ -25,6 +25,9 @@ describe.skipIf(!harness)('server-owned document imports with PostgreSQL and S3 
     await withPostgresSchema(harness!, 'prepared_document', (pool) =>
       withImportPageFixture(pool, async (fixture) => {
         const app = Fastify();
+        app.addHook('onRequest', async (request) => {
+          request.principal = { userId: fixture.config.defaultUserId, role: 'member', authMethod: 'session' };
+        });
         const s3 = createS3Client(fixture.config);
         const read = createDocumentSeriesSnapshot(pool, fixture.config, s3);
         const sourceId = 'fixture.document';

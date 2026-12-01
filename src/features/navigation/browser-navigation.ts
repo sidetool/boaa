@@ -45,8 +45,13 @@ export class BrowserNavigation<T> {
       capture(): { key: string; snapshot: T };
       intermediate?(from: T, to: T): { key: string; snapshot: T } | undefined;
       closesLayer?(from: T, to: T): boolean;
+      /** The current entry only exists for an overlay; a destination chosen from it takes its place. */
+      replacesEntry?(from: T, to: T): boolean;
+      /** Only overlays differ, so restoring between the two must not reload the screen underneath. */
+      sameScreen?(from: T, to: T): boolean;
       cancelPending(snapshot: T, previous: T): void;
-      restore(snapshot: T, signal: AbortSignal): Promise<void>;
+      /** Resolves to 'skip' when the entry only held an overlay that can no longer be shown. */
+      restore(snapshot: T, signal: AbortSignal): Promise<void | 'skip'>;
       onError(error: unknown): void;
       settled(): Promise<void>;
     },
@@ -68,17 +73,45 @@ export class BrowserNavigation<T> {
     else history.replaceState(state, '');
   }
 
+  /** Persist local controls that can change without a new browser entry. */
+  refreshCurrent(value: { key: string; snapshot: T }): void {
+    if (this.current.key === value.key && !this.disposed && !this.restoration && !this.moving)
+      Object.assign(this.current, value);
+  }
+
   record(value: { key: string; snapshot: T }): void {
     if (this.disposed || this.restoration || this.moving) return;
     if (this.current.key === value.key) {
       Object.assign(this.current, value);
       return;
     }
-    if (!forwardTransitionDepth && this.options.closesLayer?.(this.current.snapshot, value.snapshot) && this.back())
-      return;
+    if (!forwardTransitionDepth && this.options.closesLayer?.(this.current.snapshot, value.snapshot)) {
+      const below = this.entryAt(this.current.marker.position - 1);
+      // A screen opened under the overlay (for example a finished import) replaces it instead of going back.
+      if (below && below.key !== value.key) {
+        this.replaceCurrent(value);
+        return;
+      }
+      if (this.back()) return;
+    }
+    this.navigate(value);
+  }
+
+  private navigate(value: { key: string; snapshot: T }) {
     const intermediate = this.options.intermediate?.(this.current.snapshot, value.snapshot);
-    if (intermediate) this.append(intermediate);
-    this.append(value);
+    const steps = intermediate ? [intermediate, value] : [value];
+    if (this.options.replacesEntry?.(this.current.snapshot, value.snapshot)) this.replaceCurrent(steps.shift()!);
+    for (const step of steps) this.append(step);
+  }
+
+  private entryAt(position: number): Entry<T> | undefined {
+    for (const entry of this.entries.values()) if (entry.marker.position === position) return entry;
+    return undefined;
+  }
+
+  private replaceCurrent(value: { key: string; snapshot: T }) {
+    Object.assign(this.current, value);
+    this.write(false);
   }
 
   private append(value: { key: string; snapshot: T }) {
@@ -109,6 +142,7 @@ export class BrowserNavigation<T> {
 
   private async pop(state: unknown): Promise<void> {
     this.moving = false;
+    if (!this.restoration) this.refreshCurrent(this.options.capture());
     this.restoration?.abort();
     this.restoration = undefined;
     const next = marker(state);
@@ -122,13 +156,30 @@ export class BrowserNavigation<T> {
     const abort = new AbortController();
     this.restoration = abort;
     const previous = this.current.snapshot;
+    const overlayOnly = this.options.sameScreen?.(previous, entry.snapshot) ?? false;
     this.current = entry;
     this.options.cancelPending(entry.snapshot, previous);
     try {
-      await this.options.restore(entry.snapshot, abort.signal);
+      const outcome = await this.options.restore(entry.snapshot, abort.signal);
       await this.options.settled();
       if (abort.signal.aborted || this.disposed) return;
-      Object.assign(entry, this.options.capture());
+      if (outcome === 'skip') {
+        // Never stop on an entry that looks identical to its neighbour: continue, or return when it is the last.
+        const further = this.entryAt(entry.marker.position + direction);
+        this.options.window.history.go(further ? direction : -direction);
+        return;
+      }
+      const captured = this.options.capture();
+      if (overlayOnly && captured.key !== entry.key) {
+        this.write(false);
+        // A menu that is still opening or closing is recorded by the next screen update instead of being
+        // copied into this entry. A destination opened while a menu entry was being removed follows it.
+        if (direction < 0 && !this.options.sameScreen?.(entry.snapshot, captured.snapshot)) this.navigate(captured);
+        else if (direction > 0 && !this.options.sameScreen?.(entry.snapshot, captured.snapshot))
+          Object.assign(entry, captured);
+        return;
+      }
+      Object.assign(entry, captured);
       this.write(false);
     } catch (error) {
       if (!abort.signal.aborted && !this.disposed) {

@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
+import { aggregateSyncEntityId } from '@boaa/text-core/identity/sync';
 import { processProviderJob } from './provider-job-service.js';
 import { hashSync } from '@boaa/text-core/legacy-hash';
 import { integrityHash } from '@boaa/text-core/hash';
 import { STRICT_TTS_CHAPTER_LABELING_REQUEST_PROFILE_ID } from '../../../../src/providers/chapter-labeling-request-profile';
 import type { AIProvider } from '../../../../src/providers/ai';
 import type { LabeledSegment, Paragraph } from '@boaa/contracts';
-import { capturedSyncEvent, testConfig } from './provider-jobs/provider-job-test-harness.js';
+import { capturedSyncEvent, mockProviderJobQuery, testConfig } from './provider-jobs/provider-job-test-harness.js';
 
 describe('provider job chapter labeling', () => {
   it('runs mock chapter labeling and stores characters and generated segments', async () => {
@@ -29,7 +30,7 @@ describe('provider job chapter labeling', () => {
     const syncEvents: Record<string, unknown>[] = [];
     const books = new Map([['book_1', { analysis_status: 'queued' }]]);
 
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [jobRow] };
       }
@@ -220,7 +221,7 @@ describe('provider job chapter labeling', () => {
     expect(jobRow.stage).toBe('ready');
     expect(jobRow.progress).toMatchObject({
       providerOptions: { requestProfileId: STRICT_TTS_CHAPTER_LABELING_REQUEST_PROFILE_ID },
-      characterCount: 3,
+      characterCount: 1,
       segmentCount: 2,
       validation: { errorCount: 0 },
       quality: { errorCount: 0 },
@@ -236,21 +237,27 @@ describe('provider job chapter labeling', () => {
         quality: { errorCount: 0 },
       },
     });
-    expect(characters.length).toBeGreaterThan(0);
+    expect(characters).toEqual([{ id: 'char_1', book_id: 'book_1', canonical_name: 'Alex' }]);
     expect(segments).toHaveLength(2);
     expect(segments.map((segment) => segment.paragraph_id)).toEqual(['paragraph_1', 'paragraph_2']);
     expect(syncEvents.map((event) => event.type)).toEqual(['character_graph_updated', 'chapter_segments_updated']);
+    const graphEntityId = aggregateSyncEntityId({ entityType: 'character_graph', novelId: 'book_1' });
     expect(syncEvents[0]).toMatchObject({
       book_id: 'book_1',
-      entity_id: 'character_graph_book_1',
+      entity_id: graphEntityId,
       payload: { mode: 'patch' },
-      revision: { entityType: 'character_graph', entityId: 'character_graph_book_1', novelId: 'book_1' },
+      revision: { entityType: 'character_graph', entityId: graphEntityId, novelId: 'book_1' },
+    });
+    const segmentEntityId = aggregateSyncEntityId({
+      entityType: 'chapter_segments',
+      novelId: 'book_1',
+      chapterId: 'chapter_1',
     });
     expect(syncEvents[1]).toMatchObject({
       book_id: 'book_1',
-      entity_id: 'chapter_segments_chapter_1',
+      entity_id: segmentEntityId,
       payload: { chapterId: 'chapter_1' },
-      revision: { entityType: 'chapter_segments', entityId: 'chapter_segments_chapter_1', novelId: 'book_1' },
+      revision: { entityType: 'chapter_segments', entityId: segmentEntityId, novelId: 'book_1' },
     });
     expect(books.get('book_1')).toEqual({ analysis_status: 'mock_ready' });
     expect(client.release).toHaveBeenCalled();
@@ -278,7 +285,7 @@ describe('provider job chapter labeling', () => {
     };
     const deleteCalls: Array<{ sql: string; params?: unknown[] }> = [];
     const syncEvents: Record<string, unknown>[] = [];
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) return { rows: [jobRow] };
       if (sql.trim() === 'begin' || sql.trim() === 'commit' || sql.trim() === 'rollback')
         return { rowCount: 0, rows: [] };
@@ -440,7 +447,7 @@ describe('provider job chapter labeling', () => {
       progress: {},
     };
     const segments: Record<string, unknown>[] = [];
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) return { rows: [jobRow] };
       if (sql.trim().startsWith('update provider_jobs')) {
         if (sql.includes("and status = 'queued'")) {
@@ -597,7 +604,7 @@ describe('provider job chapter labeling', () => {
       progress: {},
     };
     const segments: Record<string, unknown>[] = [];
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) return { rows: [jobRow] };
       if (sql.trim().startsWith('update provider_jobs')) {
         if (sql.includes("and status = 'queued'")) {
@@ -750,7 +757,7 @@ describe('provider job chapter labeling', () => {
     };
     const segments: Record<string, unknown>[] = [];
     const analysisRuns: Record<string, unknown>[] = [];
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) return { rows: [jobRow] };
       if (sql.trim().startsWith('update provider_jobs')) {
         const values = params ?? [];
@@ -913,7 +920,7 @@ describe('provider job chapter labeling', () => {
     const segments: Record<string, unknown>[] = [];
     const analysisRuns: Record<string, unknown>[] = [];
 
-    const handleQuery = vi.fn(async (sql: string, params?: unknown[]) => {
+    const handleQuery = mockProviderJobQuery(jobRow, async (sql: string, params?: unknown[]) => {
       if (sql.includes('select id, user_id, book_id, chapter_id')) {
         return { rows: [jobRow] };
       }

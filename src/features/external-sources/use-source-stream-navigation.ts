@@ -1,6 +1,7 @@
 import { filterAndSortReleases } from './source-release-list-model';
 import { useEffect, useRef, useState } from 'react';
 import { externalItemKeyId } from '../../external-sources/contracts';
+import { MissingCatalogChapterError } from '../reader/missing-catalog-chapter';
 import type { ExternalSourceController, ExternalSourceItemView } from './external-source-controller-contract';
 
 /** Fetch through catalog cursors without losing the currently open episode on failure. */
@@ -85,8 +86,8 @@ export function useSourceStreamNavigation(controller: ExternalSourceController, 
   useEffect(() => () => pending.current?.reject(new Error('회차 이동이 취소됐습니다.')), []);
   useEffect(() => {
     if (!request || request.opening || request.loading) return;
-    const fail = (message: string) => {
-      request.reject(new Error(message));
+    const fail = (error: string | Error) => {
+      request.reject(typeof error === 'string' ? new Error(error) : error);
       if (pending.current?.reject === request.reject) pending.current = undefined;
       setRequest((current) => (current?.reject === request.reject ? undefined : current));
     };
@@ -142,7 +143,7 @@ export function useSourceStreamNavigation(controller: ExternalSourceController, 
     if (catalogLoading) return;
     if (!catalogCursor) {
       if (request.resolveItem && originIndex < 0) {
-        fail('현재 회차를 목차에서 찾을 수 없습니다.');
+        fail(catalog?.items ? new MissingCatalogChapterError() : '현재 회차를 목차에서 찾을 수 없습니다.');
         return;
       }
       if (request.resolveItem) {
@@ -187,19 +188,28 @@ export function useSourceStreamNavigation(controller: ExternalSourceController, 
       pending.current = value;
       setRequest(value);
     });
+  const canNavigate = (originIndex: number, offset: -1 | 1) =>
+    Boolean(
+      identity &&
+      ((originIndex >= 0 && items[originIndex + offset]) || catalogCursor || catalogLoading || catalog?.error),
+    );
   return {
     busy: Boolean(request && !request.resolveItem),
+    canNavigateFrom: (remoteId: string, direction: -1 | 1) => {
+      const originIndex = items.findIndex((candidate) => candidate.key.remoteId === remoteId);
+      // Only an identified episode can establish a catalog edge. A missing origin needs a lookup or an error.
+      return originIndex < 0 ? Boolean(identity) : canNavigate(originIndex, direction);
+    },
     resolveNeighbor: (remoteId: string, direction: -1 | 1, signal: AbortSignal) =>
       new Promise<ExternalSourceItemView | undefined>((resolve, reject) => {
         signal.throwIfAborted();
-        const originItem = items.find((candidate) => candidate.key.remoteId === remoteId);
-        if (!identity || !originItem || pending.current) {
+        if (!item || pending.current) {
           reject(new Error('회차 목록을 확인하는 중입니다. 다시 시도해 주세요.'));
           return;
         }
         const finish = () => signal.removeEventListener('abort', abort);
         const value = {
-          origin: externalItemKeyId(originItem.key),
+          origin: externalItemKeyId({ ...item.key, remoteId }),
           sessionOrigin: identity,
           offset: direction,
           seen: new Set<string>(),
@@ -227,13 +237,7 @@ export function useSourceStreamNavigation(controller: ExternalSourceController, 
       }),
     findItem: (remoteId: string) => items.find((candidate) => candidate.key.remoteId === remoteId),
     nextItem: index >= 0 ? items[index + 1] : undefined,
-    previous:
-      identity && (index > 0 || catalogCursor || catalogLoading || catalog?.error)
-        ? (isCurrent?: () => boolean) => move(-1, isCurrent)
-        : undefined,
-    next:
-      identity && ((index >= 0 && index + 1 < items.length) || catalogCursor || catalogLoading || catalog?.error)
-        ? (isCurrent?: () => boolean) => move(1, isCurrent)
-        : undefined,
+    previous: canNavigate(index, -1) ? (isCurrent?: () => boolean) => move(-1, isCurrent) : undefined,
+    next: canNavigate(index, 1) ? (isCurrent?: () => boolean) => move(1, isCurrent) : undefined,
   };
 }

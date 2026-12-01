@@ -70,12 +70,13 @@ const syncPageLimit = 500;
 const maxSyncPages = 1000;
 let negotiatedSyncContract;
 let sessionCookie = '';
+let sessionContext = '';
 
 function authHeaders(extra = {}) {
   return {
     ...(browserOrigin ? { Origin: browserOrigin } : {}),
     ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-    ...(sessionCookie ? { Cookie: sessionCookie } : {}),
+    ...(sessionCookie ? { Cookie: sessionCookie, 'X-BOAA-Session-Context': sessionContext } : {}),
     ...extra,
   };
 }
@@ -240,6 +241,8 @@ async function verifyProtectedApiBoundary() {
       headers: { ...publicHeaders, Cookie: sessionCookie },
     });
     assert(session.ok, `owner session cookie probe returned ${session.status}`);
+    sessionContext = (await session.json()).sessionContext;
+    assert(sessionContext, 'owner session has no context for authenticated requests');
     unauthenticated = await fetch(endpoint, { headers: publicHeaders });
     console.log('ok created the owner account and restored its session cookie');
   }

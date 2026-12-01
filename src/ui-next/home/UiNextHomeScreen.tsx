@@ -1,4 +1,4 @@
-import { BookOpen, ChevronLeft, ChevronRight, Compass, FileUp, Info, Pencil, Sparkles } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Compass, FileUp, Info, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import {
   hasNavigationScroll,
@@ -12,6 +12,7 @@ import { WorkCover, WorkTile } from '../library/WorkTile';
 import type { HomeHeroItem, HomeRowItem, HomeRowView, UiNextHomeScreenProps } from './contract';
 import { HomeEditor } from './HomeEditor';
 import { DiscoveryCard, HomeRow, RowSkeleton } from './rows';
+import { SampleBookButton } from '../library/SampleBookButton';
 import './home.css';
 import '../library/library.css';
 
@@ -211,12 +212,7 @@ function EmptyHome({ adapter }: Pick<UiNextHomeScreenProps, 'adapter'>) {
           </button>
         )}
       </div>
-      {adapter.addSamples && (
-        <button type="button" className="un-btn is-text" onClick={adapter.addSamples}>
-          <Sparkles size={16} />
-          샘플 작품 넣어 보기
-        </button>
-      )}
+      {adapter.addSamples && <SampleBookButton add={adapter.addSamples} icon />}
     </section>
   );
 }

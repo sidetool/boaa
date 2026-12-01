@@ -11,6 +11,7 @@ import { PostgresHarnessLifetime } from './postgres-harness-lifetime.js';
 export interface PostgresIntegrationHarness {
   readonly source: string;
   readonly url: string;
+  readonly extensionSchema?: string;
   stop(): Promise<void>;
 }
 
@@ -205,6 +206,45 @@ async function startDockerPostgres(): Promise<PostgresIntegrationHarness | undef
   };
 }
 
+/** Released migrations contain database-wide extension and constraint lookups. Give each suite the shared
+ * test database for its lifetime, including the intervals between its migrations and schema cleanup. */
+export async function sharedPostgresTestHarness(url: string): Promise<PostgresIntegrationHarness> {
+  await waitForPostgres(url);
+  const lease = new pg.Client({ connectionString: url });
+  await lease.connect();
+  const key = 'boaa:shared-test-harness';
+  try {
+    await lease.query('select pg_advisory_lock(hashtextextended($1,0))', [key]);
+    const existing = await lease.query<{ schema: string }>(`
+      select n.nspname as schema from pg_extension e join pg_namespace n on n.oid=e.extnamespace
+      where e.extname='pg_trgm'`);
+    return {
+      source: 'environment',
+      url,
+      extensionSchema: existing.rows[0]?.schema,
+      async stop() {
+        try {
+          await lease.query('select pg_advisory_unlock(hashtextextended($1,0))', [key]);
+        } finally {
+          await lease.end();
+        }
+      },
+    };
+  } catch (error) {
+    await lease.end();
+    throw error;
+  }
+}
+
+export function postgresTestSchemaUrl(harness: PostgresIntegrationHarness, schema: string): string {
+  const schemas = new Set([schema, 'public', harness.extensionSchema ?? 'public']);
+  // libpq option strings escape whitespace and backslashes before PostgreSQL parses the identifiers.
+  const searchPath = [...schemas].map((name) => quoteIdentifier(name).replace(/[\\\s]/g, '\\$&')).join(',');
+  const url = new URL(harness.url);
+  url.searchParams.set('options', `-csearch_path=${searchPath}`);
+  return url.toString();
+}
+
 export async function startPostgresIntegrationHarness(): Promise<PostgresIntegrationHarness | undefined> {
   const external =
     process.env.BOAA_TEST_DATABASE_URL ??
@@ -213,8 +253,7 @@ export async function startPostgresIntegrationHarness(): Promise<PostgresIntegra
     process.env.MOA_TEST_DATABASE_URL ??
     process.env.POSTGRES_TEST_URL;
   if (external) {
-    await waitForPostgres(external);
-    return manageHarness({ source: 'environment', url: external, async stop() {} });
+    return manageHarness(await sharedPostgresTestHarness(external));
   }
   const bin = await findPostgresBin();
   const harness = bin ? await startLocalPostgres(bin) : await startDockerPostgres();
@@ -242,9 +281,7 @@ async function runPostgresSchema<T>(
   const schema = `${label}_${randomUUID().replaceAll('-', '')}`.toLowerCase();
   const admin = new pg.Pool({ connectionString: harness.url, max: 2 });
   await admin.query(`create schema ${quoteIdentifier(schema)}`);
-  const url = new URL(harness.url);
-  url.searchParams.set('options', `-csearch_path=${schema},public`);
-  const pool = new pg.Pool({ connectionString: url.toString(), max: 4 });
+  const pool = new pg.Pool({ connectionString: postgresTestSchemaUrl(harness, schema), max: 4 });
   try {
     return await callback(pool);
   } finally {

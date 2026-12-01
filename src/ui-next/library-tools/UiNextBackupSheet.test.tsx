@@ -20,6 +20,7 @@ function controller(overrides: Partial<BackupFeatureController> = {}): BackupFea
     open: true,
     busy: false,
     available: true,
+    scope: 'device',
     defaultResolution: 'skip',
     conflictResolutions: { book_1: 'copy' },
     usesPlatformPicker: false,
@@ -74,6 +75,20 @@ describe('UiNextBackupSheet', () => {
     expect(
       renderToStaticMarkup(<UiNextBackupSheet controller={{ ...fixture, conflictResolutions: { book_1: 'copy' } }} />),
     ).toContain('확인한 백업 복원하기');
+  });
+
+  it.each(['device', 'server'] as const)('states what a %s backup leaves out and what replacing does', (scope) => {
+    const keep = renderToStaticMarkup(<UiNextBackupSheet controller={controller({ scope })} />);
+    expect(keep).toContain('소스 연결, 확장 기능');
+    expect(keep).toContain('API 키');
+    expect(keep.includes('계정은 넣지 않으니')).toBe(scope === 'server');
+    expect(keep).not.toContain('백업 때로 돌아가요');
+    const replace = renderToStaticMarkup(
+      <UiNextBackupSheet controller={controller({ scope, defaultResolution: 'replace', conflictResolutions: {} })} />,
+    );
+    expect(replace).toContain('읽던 위치와 주석까지 백업 때로 돌아가요');
+    expect(replace.includes('저장한 오디오북이나 직접 고른 목소리')).toBe(scope === 'server');
+    expect(replace.includes('‘있는 책 그대로’나 ‘하나 더 추가’')).toBe(scope === 'server');
   });
 });
 
