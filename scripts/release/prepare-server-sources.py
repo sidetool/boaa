@@ -24,7 +24,11 @@ def fetch_source(row, cache):
     if not target.exists() or digest(target) != row['sha256']:
         temporary = target.with_name(name + '.partial')
         try:
-            with urllib.request.urlopen(row['url'], timeout=180) as response, temporary.open('wb') as output:
+            if row.get('retained'):
+                source = (ROOT / 'third_party/retained-sources' / name).open('rb')
+            else:
+                source = urllib.request.urlopen(row['url'], timeout=180)
+            with source as response, temporary.open('wb') as output:
                 while chunk := response.read(1024 * 1024):
                     output.write(chunk)
             if digest(temporary) != row['sha256']:
