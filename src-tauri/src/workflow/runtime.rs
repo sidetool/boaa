@@ -5,10 +5,11 @@ use super::command_contract::{
     NativeWorkflowCheckpointResult, NativeWorkflowStatus,
 };
 use super::store::NativeWorkflowStore;
-use crate::ai::bridge::desktop_ai_generate_json_impl;
+use crate::ai::bridge::native_ai_generate_json_impl;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
+use tauri::Manager;
 
 #[derive(Clone)]
 pub(crate) struct NativeWorkflowRuntime {
@@ -22,7 +23,10 @@ struct NativeWorkflowRuntimeInner {
 
 impl NativeWorkflowRuntime {
     pub(crate) fn open(app: &tauri::AppHandle) -> Result<Self, String> {
-        let data_dir = crate::portable::data_dir(app)?;
+        let data_dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|_| "native_storage_unavailable")?;
         Ok(Self {
             inner: Arc::new(NativeWorkflowRuntimeInner {
                 store: Mutex::new(NativeWorkflowStore::open(&data_dir)?),
@@ -133,7 +137,7 @@ impl NativeWorkflowRuntime {
                 Ok(None) | Err(_) => return,
             };
             let provider_result =
-                desktop_ai_generate_json_impl(Some(app), claim.request.clone()).await;
+                native_ai_generate_json_impl(Some(app), claim.request.clone()).await;
             match provider_result {
                 Ok(output) => {
                     let parsed_output = match serde_json::from_str::<Value>(&output.text) {

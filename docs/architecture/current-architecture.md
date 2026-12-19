@@ -1,6 +1,6 @@
 # 현재 아키텍처
 
-코드 대조: 2026-10-25, `0550c99` 및 운영에 추가된 원격 파일 요청 취소 패치.
+최초 코드 대조: 2026-10-25, `0550c99` 및 운영에 추가된 원격 파일 요청 취소 패치.
 이 문서는 실행 경로의 지도다. 세부 계약은 아래 담당 문서와 해당 구현을 확인한다.
 
 ## 제품별 실행과 저장
@@ -8,15 +8,13 @@
 | 실행 형태 | 시작점 | 주 저장소·인증 |
 | --- | --- | --- |
 | 서버 웹/PWA | `src/main.tsx` → `SelfHostAccountGate` → `src/reader-application.tsx`의 `AuthenticatedApplication` | 인증된 계정의 서버 repository, PostgreSQL·원본 객체 저장소. IndexedDB는 보조 로컬 상태에도 사용 |
-| Windows 내장 서버 | 같은 시작점의 `EmbeddedServerGate` → remote reader runtime | 앱이 시작한 기존 self-host 서버의 DB·원본. Tauri가 서버 실행과 기기 기능 담당 |
-| Windows의 기존 서버 연결 | `DesktopRemoteHome`, `src-tauri/src/desktop_remote_window.rs` | 선택한 서버의 웹 화면·로그인·서재 |
 | 서버 없는 정적 웹 | `apps/web/src/main.tsx` → `createWebRuntime` → 공통 `App` | 로컬 IndexedDB. 선택적 Cloud Vault와 웹 인증 서비스는 별도 계약 |
-| 로컬/native 실행 | `src/reader-application.tsx`의 `startLocalApp`, `src-tauri/` | 로컬 repository와 플랫폼 adapter. 서버 웹의 회원 기능과 동일시하지 않음 |
+| 로컬 실행·Android | `src/reader-application.tsx`의 `startLocalApp`, `src-tauri/` | 로컬 repository와 플랫폼 adapter. 서버 웹의 회원 기능과 동일시하지 않음 |
 
 `src/App.tsx`와 `src/features/`는 제품 사이에 공유된다. `src/ui-next/`가 현재 주 화면을 구성한다.
 정적 웹은 공통 코드를 조합하며, 공통 코드가 `apps/web`을 역참조하지 않는다.
-데스크톱·Android의 빌드 및 지원 범위는 [데스크톱 구조](../platforms/desktop.md)와
-[네이티브 빌드](../platforms/native-build-guide-ko.md), 정적 웹은 [별도 웹 구조](local-static-web.md)를 따른다.
+Android는 [네이티브 빌드](../platforms/native-build-guide-ko.md), 정적 웹은 [별도 웹 구조](local-static-web.md)를 따른다.
+데스크톱 앱은 별도 저장소 `sidetool/boaa-desktop`에서 개발한다.
 
 앱 시작 시 서재 데이터와 기기 음성 목록을 병렬로 준비한다. 기기 음성 조회가 늦거나 실패해도 서재를 열 수 있다. 책장을 선택하면 제목의 권수와 읽기 상태별 권수는 그 책장에 담긴 작품을 센다. 다운로드한 소스 작품은 한 번만 세며, 휴지통은 서재 전체를 대상으로 한다. 작품 편집은 서재와 같은 책장 소속을 보여 준다. 책장 일부를 저장하지 못하면 선택을 유지해 남은 변경만 다시 저장할 수 있다.
 
@@ -35,7 +33,7 @@
 서버의 서재 ZIP에는 작품에 저장한 오디오북의 재생 파일과 직접 지정한 화자 설정도 들어간다. 교체 복원으로 현재 녹음이나 화자 지정이 사라질 경우 쓰기 전에 중단한다. 이때 기존 책을 유지하거나 사본으로 복원할 수 있다. 미완료 음성 생성은 일시정지 상태로 복원하며, 재개는 사용자가 선택한다.
 
 ```text
-브라우저 / 데스크톱
+브라우저 / 서버에 연결한 Android
   → 인증된 API (apps/server/src/server.ts)
     → routes / services → PostgreSQL + 객체 저장소
     → Redis / BullMQ → worker.ts → 가져오기 / AI·TTS / 번역

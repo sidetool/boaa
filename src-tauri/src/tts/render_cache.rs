@@ -1,4 +1,4 @@
-use super::bridge::desktop_tts_synthesize_impl;
+use super::bridge::native_tts_synthesize_impl;
 use super::cache_contract::{
     NativeTTSCacheEvidence, NativeTTSCacheEvidenceRequest, NativeTTSCachePruneRequest,
     NativeTTSCachePruneResult, NativeTTSCacheReadinessRequest, NativeTTSCacheReadinessResult,
@@ -12,6 +12,7 @@ use super::job_manifest::{
     JOB_DIRECTORY,
 };
 use std::path::PathBuf;
+use tauri::Manager;
 
 pub(super) const CACHE_DIRECTORY: &str = "native-tts-render-cache-v2";
 
@@ -33,7 +34,7 @@ pub(crate) async fn native_tts_render_cached(
     };
     let operation_id = request.operation_id.clone();
     let result = render_cached_with(shared_runtime(), &cache_dir, request, |synthesis| async {
-        desktop_tts_synthesize_impl(Some(&app), synthesis).await
+        native_tts_synthesize_impl(Some(&app), synthesis).await
     })
     .await;
     if result.is_ok() {
@@ -120,12 +121,20 @@ pub(crate) async fn native_tts_pending_jobs(
 }
 
 fn cache_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let directory = crate::portable::cache_dir(app)?.join(CACHE_DIRECTORY);
+    let directory = app
+        .path()
+        .app_cache_dir()
+        .map_err(|_| "native_cache_unavailable")?
+        .join(CACHE_DIRECTORY);
     Ok(directory)
 }
 
 fn job_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(crate::portable::data_dir(app)?.join(JOB_DIRECTORY))
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "native_storage_unavailable")?
+        .join(JOB_DIRECTORY))
 }
 
 #[cfg(test)]

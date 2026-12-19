@@ -115,7 +115,7 @@ describe('Android app event boundary', () => {
     expect(unregisterLifecycle).toHaveBeenCalledOnce();
   });
 
-  it('is inert in browser and desktop runtimes', async () => {
+  it('is inert in the browser', async () => {
     const documentSource = new FakeDocumentSource();
     const loadTauriEvents = vi.fn(async () => new FakeTauriEventSource());
     const binding = bindAndroidAppEvents({

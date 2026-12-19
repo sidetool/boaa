@@ -3,8 +3,8 @@
 Source-built compatibility runtime for Tachiyomi/Mihon-compatible manga APKs, including Aniyomi manga factories.
 No Suwayomi HTTP server, GraphQL, database, download queue or WebUI is bundled.
 
-Current checkpoint: settings UI, persistent multi-repository management, Hosted/native APIs and the existing CBZ import
-path are connected. Docker and Windows sidecar packages include Java; end users do not need a separate Java installation.
+Current checkpoint: settings UI, persistent multi-repository management, Hosted APIs and the existing CBZ import
+path are connected. The optional APK runtime image includes Java.
 Android/WebView compatibility remains partial. See the supported boundaries below.
 
 ## Developer build
@@ -25,11 +25,10 @@ MPL-2.0 license. The generated source tree and build recipe must accompany any b
 their licenses. The rest of BOAA is not relicensed. Dependency hashes are locked; a complete third-party notice review
 is still release work. An npm-only license check does not cover these JARs.
 
-After the worker build, `node scripts/extensions/bundle-native.mjs` packages the Windows x64 sidecar and a digest-pinned
-Temurin 21 JRE, including its legal files. `BOAA_APK_JRE_ARCHIVE` may point at a cached official archive (hash checked).
-`deploy/server.Dockerfile` builds from source and includes a Linux JRE. Hosted development can set `BOAA_APK_RUNTIME_DIR`
-and `BOAA_APK_JAVA`; otherwise the local build and JAVA_HOME are used. APK inventory/state belongs to the server owner
-or native app data directory, separate from library backups. A static browser alone cannot execute APKs.
+`deploy/runtime-apk.Dockerfile` builds the worker from source and includes a Linux JRE. The base API image
+contains neither. See [APK runtime setup](../runtime-components/README.md#apk-payload-and-state).
+Hosted development can set `BOAA_APK_RUNTIME_DIR` and `BOAA_APK_JAVA`; otherwise the local build and JAVA_HOME are used. The server stores APK inventory and state
+separately from library backups. A static browser alone cannot execute APKs.
 
 ## Boundaries
 
@@ -65,7 +64,7 @@ Compatibility varies by extension, authentication requirements and WebView usage
 
 ## Original source options
 
-Hosted and native APK management expose `ConfigurableSource` text, toggle and list preferences grouped by source.
+Hosted APK management exposes `ConfigurableSource` text, toggle and list preferences grouped by source.
 Original disabled/visible states and change callbacks are respected; unsupported Android windows/actions are not
 executed. Enabling a source's optional server may require saving the toggle before its address fields become enabled.
 Only extension-defined keys can be changed. Password/key fields are redacted in responses and unchanged secrets are
@@ -78,7 +77,7 @@ entire local preference transaction. Updates retain state; removal/reinstall all
 cleanup remains future work. Settings changes invalidate workers and reference caches without changing library IDs.
 
 Page discovery may include an extension-owned authentication job: only `pages` receives a 150s guest/165s process
-deadline; ordinary calls retain their shorter limits. Host/native content transfers allow 210s. Cancellation kills
+deadline; ordinary calls retain their shorter limits. Host content transfers allow 210s. Cancellation kills
 the worker and does not replay operations; remote job cleanup on forced termination depends on upstream expiration.
 Windows JSON stdout is explicitly UTF-8. See the implementation document for isolated original-APK job evidence;
 synthetic provider responses are not proof of real logged-in site access.

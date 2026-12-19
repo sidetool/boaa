@@ -45,7 +45,6 @@ export interface ReaderRuntime {
   session?: SelfHostSession;
   auxiliaryDatabase?: () => Promise<IDBDatabase>;
   mode: ReaderBackendMode;
-  managedByDesktop?: boolean;
   apiBaseUrl?: string;
   remoteApiClient?: RemoteApiClient;
   syncApiClient?: RemoteApiClient;
@@ -310,8 +309,6 @@ export function createReaderRuntime(
     mode?: ReaderBackendMode;
     allowServerSync?: boolean;
     apiBaseUrl?: string;
-    getAuthToken?: () => string | undefined;
-    managedByDesktop?: boolean;
   } = {},
 ): ReaderRuntime {
   const mode = options.mode ?? (import.meta.env.VITE_READER_BACKEND === 'remote' ? 'remote' : 'local');
@@ -323,7 +320,7 @@ export function createReaderRuntime(
     const apiBaseUrl = options.apiBaseUrl?.replace(/\/+$/, '') || resolveApiBaseUrl();
     const client = new RemoteApiClient(apiBaseUrl, {
       session: options.session,
-      getAuthToken: options.session ? undefined : (options.getAuthToken ?? resolveApiAuthToken),
+      getAuthToken: options.session ? undefined : resolveApiAuthToken,
       onUnauthorized: notifySelfHostAuthRequired,
     });
     const deviceId = getOrCreateRemoteDeviceId();
@@ -332,7 +329,6 @@ export function createReaderRuntime(
       mode,
       session: options.session,
       auxiliaryDatabase,
-      managedByDesktop: options.managedByDesktop,
       apiBaseUrl,
       remoteApiClient: client,
       syncApiClient: client,

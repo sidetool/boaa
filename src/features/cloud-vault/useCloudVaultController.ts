@@ -13,7 +13,7 @@ import {
   ensureDirectoryPermission,
   pickCloudVaultDirectory,
 } from '../../cloud-vault/directory-provider';
-import { connectDropboxWithDesktopBrowser, connectDropboxWithPopup } from '../../cloud-vault/dropbox-oauth';
+import { connectDropboxWithPopup } from '../../cloud-vault/dropbox-oauth';
 import {
   DropboxCloudVaultProvider,
   fetchDropboxAccountLabel,
@@ -322,9 +322,7 @@ export function useCloudVaultController(options: UseCloudVaultControllerOptions)
     busyRef.current = true;
     setActivity('connecting');
     try {
-      const connect =
-        platformRuntime.kind === 'tauri-desktop' ? connectDropboxWithDesktopBrowser : connectDropboxWithPopup;
-      const credential = await connect({
+      const credential = await connectDropboxWithPopup({
         appKey: dropboxAppKey,
         scopes: [
           'account_info.read',

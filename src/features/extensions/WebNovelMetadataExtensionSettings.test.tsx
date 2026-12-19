@@ -99,7 +99,7 @@ describe('WebNovelMetadataExtensionSettings', () => {
     },
   );
 
-  it('hides endpoint configuration for the bundled desktop collector', () => {
+  it('hides endpoint configuration for the server-managed collector', () => {
     const snapshot = {
       revision: 1,
       connectionState: 'connected' as const,

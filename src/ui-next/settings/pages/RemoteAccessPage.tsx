@@ -1,19 +1,17 @@
 import { MonitorSmartphone } from 'lucide-react';
-import { EmbeddedServerSharing } from '../../../platform/EmbeddedServerSharing';
 import { useRemoteAccessSettingsModel } from '../../../features/reader-settings/use-remote-access-settings-model';
 import { EmptyState, Notice, PrefSection } from '../../components/prefs';
 import { AccessLinkCard } from './AccessLinkCard';
 
-/** 원격 접속: open this library from another device. Desktop hosts keep their own sharing controls. */
+/** 원격 접속: open this library from another device. */
 export function RemoteAccessPage({ serverApiBaseUrl }: { serverApiBaseUrl?: string }) {
-  const { embedded, address, loopback } = useRemoteAccessSettingsModel(serverApiBaseUrl);
-  if (embedded) return <EmbeddedServerSharing {...embedded} inline />;
+  const { address, loopback } = useRemoteAccessSettingsModel(serverApiBaseUrl);
   if (!address)
     return (
       <EmptyState
         icon={<MonitorSmartphone size={22} />}
         title="이 서재는 이 브라우저에만 있어요"
-        body="다른 기기에서 열려면 개인 서버나 데스크톱 앱의 서재를 쓰세요."
+        body="다른 기기에서 열려면 개인 서버의 서재를 쓰세요."
       />
     );
   return (

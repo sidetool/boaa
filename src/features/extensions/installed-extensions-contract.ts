@@ -5,6 +5,4 @@ export interface InstalledExtensionsPanelProps {
   manager: InstalledExtensionManager;
   updatesRequest?: number;
   suwayomi?: SourceExtensionManager;
-  sourceTarget?: 'device' | 'server';
-  onSourceTargetChange?: (target: 'device' | 'server') => void;
 }

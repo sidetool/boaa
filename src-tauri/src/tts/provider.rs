@@ -1,4 +1,4 @@
-use super::command_contract::{DesktopTTSSynthesisResult, DesktopTTSVoice};
+use super::command_contract::{NativeTTSSynthesisResult, NativeTTSVoice};
 use crate::provider_http::{
     boolean_provider_option, numeric_provider_option, provider_send_error, string_provider_option,
 };
@@ -19,7 +19,7 @@ pub(super) async fn synthesize_openai_tts(
     api_key: String,
     model_id: String,
     request: &TtsBodyRequest<'_>,
-) -> Result<DesktopTTSSynthesisResult, String> {
+) -> Result<NativeTTSSynthesisResult, String> {
     let body = openai_tts_body(&model_id, request);
     let response_format = body
         .get("response_format")
@@ -34,7 +34,7 @@ pub(super) async fn synthesize_openai_tts(
         body,
     )
     .await?;
-    Ok(desktop_tts_result(
+    Ok(native_tts_result(
         "openai-tts",
         Some(model_id),
         bytes,
@@ -49,7 +49,7 @@ pub(super) async fn synthesize_elevenlabs_tts(
     api_key: String,
     model_id: String,
     request: &TtsBodyRequest<'_>,
-) -> Result<DesktopTTSSynthesisResult, String> {
+) -> Result<NativeTTSSynthesisResult, String> {
     let options = request.provider_options;
     let voice_id = validate_elevenlabs_voice_id(
         &string_provider_option(options, "voice")
@@ -86,7 +86,7 @@ pub(super) async fn synthesize_elevenlabs_tts(
         body,
     )
     .await?;
-    Ok(desktop_tts_result(
+    Ok(native_tts_result(
         "elevenlabs",
         Some(model_id),
         bytes,
@@ -95,12 +95,12 @@ pub(super) async fn synthesize_elevenlabs_tts(
         request_id,
     ))
 }
-pub(super) fn openai_tts_voices() -> Vec<DesktopTTSVoice> {
+pub(super) fn openai_tts_voices() -> Vec<NativeTTSVoice> {
     [
         "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer",
     ]
     .into_iter()
-    .map(|voice| DesktopTTSVoice {
+    .map(|voice| NativeTTSVoice {
         id: voice.to_string(),
         label: format!("OpenAI {}", voice),
         lang: "multi".to_string(),
@@ -111,7 +111,7 @@ pub(super) fn openai_tts_voices() -> Vec<DesktopTTSVoice> {
 pub(super) async fn fetch_elevenlabs_voices(
     client: &reqwest::Client,
     api_key: String,
-) -> Result<Vec<DesktopTTSVoice>, String> {
+) -> Result<Vec<NativeTTSVoice>, String> {
     let response = client
         .get("https://api.elevenlabs.io/v1/voices")
         .header("xi-api-key", api_key)
@@ -145,7 +145,7 @@ pub(super) async fn fetch_elevenlabs_voices(
                 .and_then(Value::as_str)
                 .unwrap_or(voice_id)
                 .trim();
-            Some(DesktopTTSVoice {
+            Some(NativeTTSVoice {
                 id: voice_id.to_string(),
                 label: format!("ElevenLabs {}", name),
                 lang: "multi".to_string(),
@@ -400,15 +400,15 @@ fn validate_elevenlabs_voice_id(value: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
-pub(super) fn desktop_tts_result(
+pub(super) fn native_tts_result(
     provider_id: &str,
     model_id: Option<String>,
     bytes: Vec<u8>,
     content_type: String,
     fallback_content_type: &str,
     provider_request_id: Option<String>,
-) -> DesktopTTSSynthesisResult {
-    DesktopTTSSynthesisResult {
+) -> NativeTTSSynthesisResult {
+    NativeTTSSynthesisResult {
         provider_id: provider_id.to_string(),
         model_id,
         content_type: if content_type.trim().is_empty() {

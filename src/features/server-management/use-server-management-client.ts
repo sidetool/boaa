@@ -5,13 +5,13 @@ import { ServerManagementClient } from './server-management-client';
 
 /**
  * Server administration exists only when this page is served by a BOAA server: not for the static web build,
- * not inside the desktop or mobile apps (their own update paths apply), and not for sync-only connections.
+ * not inside the mobile app, and not for sync-only connections.
  */
 export function serverManagementApi(runtime: AppRuntime | undefined) {
   if (!runtime || runtime.product) return undefined;
   if (runtime.platformRuntime.kind !== 'browser') return undefined;
   const reader = runtime.readerRuntime;
-  if (reader.mode !== 'remote' || reader.managedByDesktop) return undefined;
+  if (reader.mode !== 'remote') return undefined;
   return reader.remoteApiClient;
 }
 

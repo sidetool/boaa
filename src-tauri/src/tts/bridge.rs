@@ -1,5 +1,5 @@
 use super::command_contract::{
-    DesktopTTSSynthesisRequest, DesktopTTSSynthesisResult, DesktopTTSVoiceList,
+    NativeTTSSynthesisRequest, NativeTTSSynthesisResult, NativeTTSVoiceList,
 };
 use super::local_endpoint_provider::{fetch_local_endpoint_voices, synthesize_local_endpoint_tts};
 use super::provider::{
@@ -11,27 +11,19 @@ use crate::provider_http::{
     NATIVE_TTS_REQUEST_TIMEOUT_SECS, NATIVE_TTS_VOICE_DISCOVERY_TIMEOUT_SECS,
 };
 use crate::provider_secrets::load_provider_secret;
-#[cfg(not(target_os = "android"))]
-#[tauri::command]
-pub(crate) async fn desktop_tts_synthesize(
-    request: DesktopTTSSynthesisRequest,
-) -> Result<DesktopTTSSynthesisResult, String> {
-    desktop_tts_synthesize_impl(None, request).await
-}
-
 #[cfg(target_os = "android")]
 #[tauri::command]
-pub(crate) async fn desktop_tts_synthesize(
+pub(crate) async fn native_tts_synthesize(
     app: tauri::AppHandle,
-    request: DesktopTTSSynthesisRequest,
-) -> Result<DesktopTTSSynthesisResult, String> {
-    desktop_tts_synthesize_impl(Some(&app), request).await
+    request: NativeTTSSynthesisRequest,
+) -> Result<NativeTTSSynthesisResult, String> {
+    native_tts_synthesize_impl(Some(&app), request).await
 }
 
-pub(crate) async fn desktop_tts_synthesize_impl(
+pub(crate) async fn native_tts_synthesize_impl(
     app: Option<&tauri::AppHandle>,
-    request: DesktopTTSSynthesisRequest,
-) -> Result<DesktopTTSSynthesisResult, String> {
+    request: NativeTTSSynthesisRequest,
+) -> Result<NativeTTSSynthesisResult, String> {
     request.validate()?;
     ensure_non_secret_provider_options(&request.provider_options)?;
     let provider_id = request.provider_id.trim();
@@ -39,16 +31,16 @@ pub(crate) async fn desktop_tts_synthesize_impl(
         "openai-tts" => ("openai-tts", "api_key"),
         "elevenlabs" => ("elevenlabs", "api_key"),
         "local-endpoint" => ("local-endpoint", "endpoint_url"),
-        _ => return Err("데스크톱 로컬 TTS provider는 아직 지원하지 않습니다".to_string()),
+        _ => return Err("Android 로컬 모드에서 지원하지 않는 TTS 서비스입니다".to_string()),
     };
     let secret = load_provider_secret(app, "tts_synthesis", provider_id, secret_name).await?;
-    desktop_tts_synthesize_with_secret(request, secret).await
+    native_tts_synthesize_with_secret(request, secret).await
 }
 
-pub(super) async fn desktop_tts_synthesize_with_secret(
-    request: DesktopTTSSynthesisRequest,
+pub(super) async fn native_tts_synthesize_with_secret(
+    request: NativeTTSSynthesisRequest,
     secret: String,
-) -> Result<DesktopTTSSynthesisResult, String> {
+) -> Result<NativeTTSSynthesisResult, String> {
     request.validate()?;
     ensure_non_secret_provider_options(&request.provider_options)?;
     if secret.trim().is_empty() {
@@ -70,7 +62,7 @@ pub(super) async fn desktop_tts_synthesize_with_secret(
 
     if provider_id == "openai-tts" {
         if text.chars().count() > 4000 {
-            return Err("OpenAI TTS text exceeds the desktop local limit".to_string());
+            return Err("OpenAI TTS text exceeds the local limit".to_string());
         }
         let model_id = request
             .model_id
@@ -84,7 +76,7 @@ pub(super) async fn desktop_tts_synthesize_with_secret(
 
     if provider_id == "elevenlabs" {
         if text.chars().count() > 5000 {
-            return Err("ElevenLabs TTS text exceeds the desktop local limit".to_string());
+            return Err("ElevenLabs TTS text exceeds the local limit".to_string());
         }
         let model_id = request
             .model_id
@@ -98,7 +90,7 @@ pub(super) async fn desktop_tts_synthesize_with_secret(
 
     if provider_id == "local-endpoint" {
         if text.chars().count() > 20000 {
-            return Err("Local TTS endpoint text exceeds the desktop local limit".to_string());
+            return Err("Local TTS endpoint text exceeds the local limit".to_string());
         }
         let model_id = request
             .model_id
@@ -109,40 +101,32 @@ pub(super) async fn desktop_tts_synthesize_with_secret(
         return synthesize_local_endpoint_tts(&client, &secret, model_id, &body_request).await;
     }
 
-    Err("데스크톱 로컬 TTS provider는 아직 지원하지 않습니다".to_string())
-}
-
-#[cfg(not(target_os = "android"))]
-#[tauri::command]
-pub(crate) async fn desktop_tts_list_voices(
-    provider_id: String,
-) -> Result<DesktopTTSVoiceList, String> {
-    desktop_tts_list_voices_impl(None, provider_id).await
+    Err("Android 로컬 모드에서 지원하지 않는 TTS 서비스입니다".to_string())
 }
 
 #[cfg(target_os = "android")]
 #[tauri::command]
-pub(crate) async fn desktop_tts_list_voices(
+pub(crate) async fn native_tts_list_voices(
     app: tauri::AppHandle,
     provider_id: String,
-) -> Result<DesktopTTSVoiceList, String> {
-    desktop_tts_list_voices_impl(Some(&app), provider_id).await
+) -> Result<NativeTTSVoiceList, String> {
+    native_tts_list_voices_impl(Some(&app), provider_id).await
 }
 
-async fn desktop_tts_list_voices_impl(
+async fn native_tts_list_voices_impl(
     app: Option<&tauri::AppHandle>,
     provider_id: String,
-) -> Result<DesktopTTSVoiceList, String> {
+) -> Result<NativeTTSVoiceList, String> {
     let provider_id = provider_id.trim();
     if provider_id == "openai-tts" {
-        return Ok(DesktopTTSVoiceList {
+        return Ok(NativeTTSVoiceList {
             voices: openai_tts_voices(),
         });
     }
     if provider_id == "elevenlabs" {
         let api_key = load_provider_secret(app, "tts_synthesis", "elevenlabs", "api_key").await?;
         let client = native_provider_http_client(NATIVE_TTS_VOICE_DISCOVERY_TIMEOUT_SECS)?;
-        return Ok(DesktopTTSVoiceList {
+        return Ok(NativeTTSVoiceList {
             voices: fetch_elevenlabs_voices(&client, api_key).await?,
         });
     }
@@ -150,9 +134,9 @@ async fn desktop_tts_list_voices_impl(
         let endpoint_url =
             load_provider_secret(app, "tts_synthesis", "local-endpoint", "endpoint_url").await?;
         let client = native_provider_http_client(NATIVE_TTS_VOICE_DISCOVERY_TIMEOUT_SECS)?;
-        return Ok(DesktopTTSVoiceList {
+        return Ok(NativeTTSVoiceList {
             voices: fetch_local_endpoint_voices(&client, &endpoint_url).await?,
         });
     }
-    Ok(DesktopTTSVoiceList { voices: Vec::new() })
+    Ok(NativeTTSVoiceList { voices: Vec::new() })
 }

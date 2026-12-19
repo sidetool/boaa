@@ -159,7 +159,7 @@ export function resetAccountLinkForTests(): void {
 export function SelfHostAccountGate({ runtime, apiBaseUrl, children }: SelfHostAccountGateProps) {
   const baseUrl = apiBaseUrl ?? runtime?.apiBaseUrl ?? '/api';
   // Only these primitives decide the client, so a new runtime object alone does not rebuild it.
-  const accountMode = (!runtime || runtime.mode === 'remote') && !runtime?.managedByDesktop;
+  const accountMode = !runtime || runtime.mode === 'remote';
   const client = useMemo(() => (accountMode ? new SelfHostAuthClient(baseUrl) : undefined), [accountMode, baseUrl]);
   const intentKey = `boaa.logout-pending:${baseUrl}`;
   const readIntent = useCallback((): LogoutIntent | undefined => {

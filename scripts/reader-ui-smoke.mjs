@@ -1,4 +1,4 @@
-import { openReaderActionSheet, openReaderLookTab, verifyReaderControls } from './desktop/verify-reader-controls.mjs';
+import { openReaderActionSheet, openReaderLookTab, verifyReaderControls } from './browser/verify-reader-controls.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -890,7 +890,7 @@ async function runReaderSmoke() {
 
   try {
     if (hasArg('--epub-footnote-only')) {
-      const { epubFixture } = await import('./desktop/embedded-format-fixtures.mjs');
+      const { epubFixture } = await import('./fixtures/document-formats.mjs');
       await openImportedNovelReader(page, {
         name: 'reader-footnote.epub',
         mimeType: 'application/epub+zip',

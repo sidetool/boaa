@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 /// <reference lib="dom.iterable" />
-// Whole production App with local book storage and a real Hosted or bundled native source runtime.
+// Whole production App with local book storage and a hosted source runtime.
 // This fixture is served only by app-browser-smoke.ts, never by a product entrypoint.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -27,12 +27,11 @@ import '../../src/styles/settings-sync.css';
 import '../../src/styles/feedback.css';
 import '../../src/styles/responsive.css';
 
-const nativeFixture = new URLSearchParams(location.search).has('native');
 const runtime = createAppRuntime({
   readerRuntimeFactory: () => createReaderRuntime({ mode: 'local', allowServerSync: false }),
   providerRuntimeFactory: createWebProviderRuntime,
   platformRuntimeDetector: () => ({
-    kind: nativeFixture ? 'tauri-desktop' : 'browser',
+    kind: 'browser',
     hasTauri: false,
     isMobileWebView: false,
     userAgent: navigator.userAgent,
@@ -62,7 +61,7 @@ const extensionAppFixture = {
 export type ExtensionAppFixture = typeof extensionAppFixture;
 Object.assign(globalThis, { extensionAppFixture });
 createRoot(document.getElementById('root')!).render(
-  <RuntimeProvider runtime={{ ...runtime, providerApiClient: nativeFixture ? undefined : api }}>
+  <RuntimeProvider runtime={{ ...runtime, providerApiClient: api }}>
     <App />
   </RuntimeProvider>,
 );

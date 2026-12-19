@@ -19,7 +19,7 @@ const files = {
   cargoToml: read('src-tauri/Cargo.toml'),
   tauriConfig: read('src-tauri/tauri.conf.json'),
   appRuntime: read('src/app/runtime/app-runtime.ts'),
-  desktopProviderCatalog: read('src/providers/desktop-provider-catalog.ts'),
+  nativeProviderCatalog: read('src/providers/native-provider-catalog.ts'),
   runtime: exists('src/platform/runtime.ts') ? read('src/platform/runtime.ts') : '',
   runtimeTest: exists('src/test/platform-runtime.test.ts') ? read('src/test/platform-runtime.test.ts') : '',
   rustLib: read('src-tauri/src/lib.rs'),
@@ -75,7 +75,7 @@ function includes(file, needle) {
 
 function hasProviderExecutionRuntimeExpectation(file, { platformKind, hasSyncApiClient, expectedRuntime }) {
   const expectationPattern =
-    /expect\s*\(\s*resolveProviderExecutionRuntime\s*\(\s*\{([^{}]*)\}\s*\)\s*,?\s*\)\s*\.\s*toBe\s*\(\s*['"](server|desktop|none)['"]\s*\)/g;
+    /expect\s*\(\s*resolveProviderExecutionRuntime\s*\(\s*\{([^{}]*)\}\s*\)\s*,?\s*\)\s*\.\s*toBe\s*\(\s*['"](server|native|none)['"]\s*\)/g;
 
   for (const match of file.matchAll(expectationPattern)) {
     const [, input, runtime] = match;
@@ -162,8 +162,8 @@ function functionBlock(file, signature) {
   return file.slice(start);
 }
 
-const desktopAiGenerateJsonBlock = functionBlock(files.rustAiBridge, 'async fn desktop_ai_generate_json_impl');
-const desktopTtsListVoicesBlock = functionBlock(files.rustTtsBridge, 'async fn desktop_tts_list_voices_impl');
+const nativeAiGenerateJsonBlock = functionBlock(files.rustAiBridge, 'async fn native_ai_generate_json_impl');
+const nativeTtsListVoicesBlock = functionBlock(files.rustTtsBridge, 'async fn native_tts_list_voices_impl');
 const providerSecretStatusBlock = functionBlock(files.rustProviderSecrets, 'struct ProviderSecretStatus');
 const androidSdkRoot = findAndroidSdkRoot();
 const androidNdkRoot = process.env.NDK_HOME || process.env.ANDROID_NDK_HOME || '';
@@ -238,28 +238,19 @@ check(
     includes(files.androidSecretPluginSync, 'packageMatch'),
   `Android plugin package, Rust register_android_plugin package, sync target이 ${androidPluginPackage} 기준으로 맞아야 함`,
 );
-check('데스크톱 번들 대상 NSIS 유지', includes(files.tauriConfig, '"targets": ["nsis"]'), undefined, false);
 check(
-  '데스크톱 provider keyring native backend 명시',
-  includes(files.cargoToml, 'windows-native') &&
-    includes(files.cargoToml, 'apple-native') &&
-    includes(files.cargoToml, 'linux-native-sync-persistent'),
-  'keyring platform feature가 없으면 mock credential store로 떨어질 수 있음',
+  '브라우저와 Android 런타임 감지',
+  includes(files.runtime, "'browser'") && includes(files.runtime, "'tauri-mobile'"),
+  '브라우저와 Android를 구분하는 런타임이 필요합니다.',
   false,
 );
 check(
-  '플랫폼 런타임 감지 분리 존재',
-  includes(files.runtime, 'tauri-mobile') && includes(files.runtime, 'tauri-desktop'),
-  'tauri-mobile/tauri-desktop 런타임 분리 없음',
-  false,
-);
-check(
-  '앱이 서버 provider 클라이언트를 우선하고 데스크톱 provider 클라이언트를 분리',
+  '앱이 서버 provider 클라이언트를 우선하고 Android provider 클라이언트를 분리',
   includes(files.appRuntime, 'resolveProviderExecutionRuntime') &&
     includes(files.appRuntime, "providerExecutionRuntime === 'server'") &&
-    includes(files.appRuntime, "providerExecutionRuntime === 'desktop'") &&
-    includes(files.appRuntime, 'new DesktopProviderControlClient()'),
-  '서버 provider 클라이언트와 데스크톱 provider 실행 경로 분리 확인 필요',
+    includes(files.appRuntime, "providerExecutionRuntime === 'native'") &&
+    includes(files.appRuntime, 'new NativeProviderControlClient()'),
+  '서버 provider 클라이언트와 Android provider 실행 경로 분리 확인 필요',
   false,
 );
 check(
@@ -282,14 +273,14 @@ check(
   hasProviderExecutionRuntimeExpectation(files.runtimeTest, {
     platformKind: 'tauri-mobile',
     hasSyncApiClient: false,
-    expectedRuntime: 'desktop',
+    expectedRuntime: 'native',
   }),
   'tauri-mobile이 서버 없이 Android secure-store provider 실행 경로를 선택하는 테스트 없음',
 );
 check(
-  '데스크톱 AI providerOptions의 secret-like 값 거부',
-  includes(desktopAiGenerateJsonBlock, 'ensure_non_secret_provider_options(&request.provider_options)?;'),
-  'desktop_ai_generate_json에서 secret-like providerOptions 거부 필요',
+  'Android AI providerOptions의 secret-like 값 거부',
+  includes(nativeAiGenerateJsonBlock, 'ensure_non_secret_provider_options(&request.provider_options)?;'),
+  'native_ai_generate_json에서 secret-like providerOptions 거부 필요',
   false,
 );
 check(
@@ -297,7 +288,7 @@ check(
   includes(files.rustAiProvider, 'fn gemini_ai_studio_generate_content_url') &&
     includes(files.rustAiProvider, 'fn gemini_ai_studio_headers') &&
     includes(files.rustAiProvider, '"x-goog-api-key"') &&
-    !includes(desktopAiGenerateJsonBlock, ':generateContent?key='),
+    !includes(nativeAiGenerateJsonBlock, ':generateContent?key='),
   'Gemini AI Studio native 호출은 API key를 URL query가 아니라 header로 보내야 함',
   false,
 );
@@ -314,7 +305,7 @@ check(
 check(
   '네이티브 TTS providerOptions의 secret-like 값 거부',
   includes(files.rustTtsBridge, 'ensure_non_secret_provider_options(&request.provider_options)?;'),
-  'desktop_tts_synthesize에서 secret-like providerOptions 거부 필요',
+  'native_tts_synthesize에서 secret-like providerOptions 거부 필요',
   false,
 );
 check(
@@ -338,31 +329,29 @@ check(
   'Android 로컬 Vertex credential_path 차단',
   includes(files.rustProviderSecrets, 'Android local mode does not support credential_path secrets yet') &&
     includes(
-      desktopAiGenerateJsonBlock,
+      nativeAiGenerateJsonBlock,
       'Android local mode does not support gemini-vertex credential_path execution yet',
     ) &&
-    includes(files.desktopProviderCatalog, "nativePlatformKind === 'tauri-mobile'") &&
-    includes(files.desktopProviderCatalog, "return ['openai', 'gemini-ai-studio', 'anthropic']"),
+    includes(files.nativeProviderCatalog, "return ['openai', 'gemini-ai-studio', 'anthropic']"),
   'Android local direct mode에서는 파일 경로 기반 Vertex credential_path를 노출하지 않아야 함',
 );
 check(
-  'Android/desktop 로컬 endpoint TTS 경계 구현',
-  includes(files.desktopProviderCatalog, "providerId === 'local-endpoint'") &&
-    includes(files.desktopProviderCatalog, "if (providerId === 'local-endpoint') return 'endpoint_url'") &&
-    includes(files.desktopProviderCatalog, 'Local TTS Endpoint') &&
+  'Android 로컬 endpoint TTS 경계 구현',
+  includes(files.nativeProviderCatalog, "providerId === 'local-endpoint'") &&
+    includes(files.nativeProviderCatalog, "if (providerId === 'local-endpoint') return 'endpoint_url'") &&
+    includes(files.nativeProviderCatalog, 'Local TTS Endpoint') &&
     includes(files.rustProviderHttp, 'validate_local_endpoint_url') &&
     includes(files.rustProviderSecrets, 'secret_name == "endpoint_url"') &&
     includes(files.rustTtsBridge, 'provider_id == "local-endpoint"') &&
     includes(files.rustTtsBridge, '"local-endpoint" => ("local-endpoint", "endpoint_url")') &&
-    includes(desktopTtsListVoicesBlock, 'provider_id == "local-endpoint"') &&
+    includes(nativeTtsListVoicesBlock, 'provider_id == "local-endpoint"') &&
     includes(files.rustTtsLocalEndpoint, 'local_endpoint_voices_url'),
   'local-endpoint TTS는 catalog, endpoint_url secure-store, synthesize, voice discovery 경계가 모두 필요함',
 );
 check(
-  'Android에서 데스크톱 keyring을 보안 저장소로 쓰지 않음',
-  includes(files.rustProviderSecrets, '#[cfg(not(target_os = "android"))]') &&
-    !/target_os\s*=\s*"android"[^[]*\.dependencies\][\s\S]*?\bkeyring\s*=/m.test(files.cargoToml),
-  'Android는 데스크톱 keyring 대신 전용 secure-store branch가 필요',
+  'Android provider 보안 저장소 의존성',
+  includes(files.rustProviderSecrets, 'register_android_plugin') && !/^keyring\s*=/m.test(files.cargoToml),
+  'Android 전용 보안 저장소를 사용해야 합니다.',
 );
 check(
   'Android native TTS WorkManager 복구 경계 구현',
@@ -375,7 +364,7 @@ check(
     includes(files.androidRecoveryWorker, 'setRequiresStorageNotLow(true)') &&
     includes(files.androidRecoveryWorker, 'ProviderSecretStore.get') &&
     includes(files.rustTtsAndroidWorker, 'render_cached_with') &&
-    includes(files.rustTtsAndroidWorker, 'desktop_tts_synthesize_with_secret') &&
+    includes(files.rustTtsAndroidWorker, 'native_tts_synthesize_with_secret') &&
     includes(files.rustTtsRenderCache, 'should_persist_pending') &&
     includes(files.rustTtsRenderCache, 'android_recovery::schedule') &&
     includes(files.androidSecretPluginSync, 'NativeTtsRecoveryWorker.kt.template') &&
@@ -391,7 +380,7 @@ for (const item of checks) {
 
 if (blocking.length) {
   console.log(`\nAPK 준비 상태: 미완료 (${blocking.length}개 차단 항목).`);
-  console.log('이 결과는 데스크톱/웹 앱 오류가 아니라, APK 빌드 전에 남은 작업을 보여주는 상태 리포트입니다.');
+  console.log('이 결과는 APK 빌드 전에 남은 작업을 보여줍니다.');
   if (strict) process.exit(1);
   console.log('CI에서 APK 준비 미완료를 실패로 처리하려면 pnpm check:mobile-readiness:strict를 사용하세요.');
 } else {

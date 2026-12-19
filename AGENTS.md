@@ -15,9 +15,10 @@
 | API·DB·작업 큐 | `apps/server/src/server.ts`, `apps/server/src/routes/`, `apps/server/src/worker.ts` |
 | 공통 계약·알고리즘 | `packages/`, `src/repositories/`의 port |
 | 서버 없는 정적 웹 | `apps/web/src/main.tsx`, `apps/web/src/web-runtime.ts` |
-| Windows·Android | [플랫폼 구조](docs/platforms/desktop.md), `src-tauri/` |
+| Android | [Android 빌드 가이드](docs/platforms/native-build-guide-ko.md), `src-tauri/` |
 
-서버 웹, 정적 웹, 내장 서버 데스크톱은 저장·인증 경로가 다르다. 공유 코드의 다른 소비자를 확인하고 수정한다.
+서버 웹, 정적 웹, Android는 저장·인증 경로가 다르다. 공유 코드의 다른 소비자를 확인하고 수정한다.
+데스크톱 앱은 별도 저장소 `sidetool/boaa-desktop`에서 개발한다.
 사이트별 확장 개발은 상위 `AGENTS.md`의 비공개 경계와 해당 비공개 작업 폴더 정책을 따른다. 이 저장소에는 사이트 중립 호스트 코드만 둔다.
 
 ## 검증과 문서

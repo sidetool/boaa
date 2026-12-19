@@ -34,7 +34,6 @@ jobs:
         run: corepack pnpm check:web-local
         env:
           WEB_BASE_PATH: ${{ format('{0}/', steps.pages.outputs.base_path) }}
-          VITE_DESKTOP_DOWNLOAD_URL: ${{ vars.VITE_DESKTOP_DOWNLOAD_URL }}
           VITE_DROPBOX_APP_KEY: ${{ vars.VITE_DROPBOX_APP_KEY }}
           VITE_DROPBOX_SOURCE_APP_KEY: ${{ vars.VITE_DROPBOX_SOURCE_APP_KEY }}
           VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ vars.VITE_GOOGLE_DRIVE_CLIENT_ID }}

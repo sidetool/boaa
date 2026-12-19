@@ -90,8 +90,8 @@ where playback stops. Multi-account v1 retains administrator-only server provide
 
 In **듣기 → TTS 엔진 연결**, choose **Gemini Vertex TTS** (Google's current documentation
 calls the platform Gemini Enterprise Agent Platform) or **Google Cloud TTS**, and upload a
-Google-generated service-account JSON key. This upload option is for hosted TTS; desktop
-and labeling-provider credential configuration are unchanged.
+Google-generated service-account JSON key. This upload option applies only to hosted TTS.
+Labeling-provider credentials are configured separately.
 
 The target project needs billing, its relevant API enabled, and the service account's permission
 to invoke the chosen model. For Gemini 3.8 Flash-Lite speech, use the Vertex entry with

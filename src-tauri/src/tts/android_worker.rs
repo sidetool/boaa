@@ -1,4 +1,4 @@
-use super::bridge::desktop_tts_synthesize_with_secret;
+use super::bridge::native_tts_synthesize_with_secret;
 use super::cache_runtime::{render_cached_with, shared_runtime};
 use super::job_manifest::{
     claim_due, clear_pending, is_retryable_failure, mark_failed, JOB_DIRECTORY,
@@ -64,7 +64,7 @@ fn run_job(app_data: PathBuf, operation_id: String, secret: String) -> jint {
         shared_runtime(),
         &cache_directory,
         request,
-        |synthesis| desktop_tts_synthesize_with_secret(synthesis, secret),
+        |synthesis| native_tts_synthesize_with_secret(synthesis, secret),
     ));
     match result {
         Ok(_) => match clear_pending(&job_directory, operation_id.trim()) {

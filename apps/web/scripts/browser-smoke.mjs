@@ -105,7 +105,6 @@ try {
   assert((await offlinePanel.innerText()).includes('선택 사항'), 'Offline setup is optional');
   assert.equal(await offlinePanel.locator('details[open]').count(), 0, 'Keep secondary explanations folded');
   await page.screenshot({ path: '.tmp/web-pages-check/offline-before-setup.png', fullPage: true });
-  await page.getByRole('link', { name: /데스크톱 (출시 확인|앱 다운로드)/ }).waitFor();
   await page.getByRole('button', { name: '인터넷 없이 읽기 켜기', exact: true }).click();
   await offlinePanel.getByText('사용 가능', { exact: true }).waitFor({ timeout: 90000 });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -116,9 +115,6 @@ try {
   await offlinePanel.scrollIntoViewIfNeeded();
   await mkdir('.tmp/web-pages-check', { recursive: true });
   await page.screenshot({ path: '.tmp/web-pages-check/offline-settings.png', fullPage: true });
-  await page.getByText('웹에서 읽던 책 옮기기', { exact: true }).click();
-  await mkdir('.tmp/web-pages-check', { recursive: true });
-  await page.screenshot({ path: '.tmp/web-pages-check/desktop-handoff.png', fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: '동기화 패널 닫기', exact: true }).click();
   await introduction.getByRole('button', { name: '서재 안내 닫기', exact: true }).click();
@@ -158,7 +154,7 @@ try {
   await page.getByRole('button', { name: 'Pages smoke 열기', exact: true }).waitFor();
   await openManagement(page, '동기화 열기');
   await page.getByRole('button', { name: '저장 · 오프라인', exact: true }).click();
-  await page.getByRole('link', { name: /데스크톱 (출시 확인|앱 다운로드)/ }).waitFor();
+  await offlinePanel.getByText('사용 가능', { exact: true }).waitFor();
   await context.setOffline(false);
 
   // A changed worker must wait for consent and retain full offline preparation across updates.
@@ -260,7 +256,7 @@ try {
     await page.setViewportSize({ width: 1280, height: 900 });
   }
 
-  // A second clean profile exercises the same backup repository consumed by the desktop entry.
+  // A second clean profile verifies that an exported backup can be restored.
   const destination = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const restored = await destination.newPage();
   activePage = restored;
@@ -298,9 +294,7 @@ try {
       import: true,
       readingAndBookmark: true,
       backupRestore: true,
-      desktopHandoff: true,
       pageErrors: errors.length,
-      nativeInstallerTested: false,
     }),
   );
 } catch (error) {

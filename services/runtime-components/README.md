@@ -108,7 +108,7 @@ The API and managed metadata collector receive `BOAA_BROWSER_ENGINE=patchright|c
 
 The signed release contains `browser` (Patchright, with `engine: patchright`) and `browser-camoufox` images. Build and ship the matching updater with this schema; older updaters that do not recognize the extra image reject it. Upgrade the updater/release installer before using this release's browser selector. Existing public release files are not mutated in place.
 
-Standalone text transport recipes are `Dockerfile.browser` and `Dockerfile.browser-camoufox`. Standalone collector authentication recipes are `deploy/metadata-collector-auth.Dockerfile` and `deploy/metadata-collector-auth-camoufox.Dockerfile`. The existing desktop collector bundle remains Camoufox; this server settings selector does not silently change desktop installations.
+Standalone text transport recipes are `Dockerfile.browser` and `Dockerfile.browser-camoufox`. Standalone collector authentication recipes are `deploy/metadata-collector-auth.Dockerfile` and `deploy/metadata-collector-auth-camoufox.Dockerfile`.
 
 ### Operator local deployments
 

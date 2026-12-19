@@ -30,8 +30,10 @@ export interface ProviderDraftOptionsBuildResult {
 
 export type ProviderOptionDraftValue = string | number | boolean | undefined;
 
-const secretKeyPattern = /(api.?key|secret|token|credential|password|private.?key|authorization|bearer|client.?secret|access.?key|refresh.?token|endpoint.?url)/i;
-const secretValuePattern = /(^sk-(?:proj-)?[A-Za-z0-9_-]{8,}|^AIza[A-Za-z0-9_-]{10,}|^ya29\.|Bearer\s+[A-Za-z0-9._~+/-]+=*|-----BEGIN [A-Z ]*PRIVATE KEY-----|"private_key"\s*:|"client_email"\s*:)/i;
+const secretKeyPattern =
+  /(api.?key|secret|token|credential|password|private.?key|authorization|bearer|client.?secret|access.?key|refresh.?token|endpoint.?url)/i;
+const secretValuePattern =
+  /(^sk-(?:proj-)?[A-Za-z0-9_-]{8,}|^AIza[A-Za-z0-9_-]{10,}|^ya29\.|Bearer\s+[A-Za-z0-9._~+/-]+=*|-----BEGIN [A-Z ]*PRIVATE KEY-----|"private_key"\s*:|"client_email"\s*:)/i;
 
 export function catalogProviderReady(provider: ProviderCatalogItem): boolean {
   if (!provider.implemented || !provider.enabled) return false;
@@ -42,7 +44,7 @@ export function providerReadinessLabel(provider: ProviderCatalogItem): string {
   if (!provider.implemented) return '미구현';
   if (!provider.enabled) return '서버 비활성';
   if (provider.secretPolicy !== 'no_secret_required' && !provider.secretConfigured) {
-    return provider.executionTarget === 'desktop_secure_local' ? '키 설정 필요' : '서버 설정 필요';
+    return provider.executionTarget === 'native_secure_local' ? '키 설정 필요' : '서버 설정 필요';
   }
   return '사용 가능';
 }
@@ -52,23 +54,28 @@ export function createProviderSettingsDraft(
   providers: ProviderCatalogItem[],
 ): ProviderSettingsDraft {
   const providerIds = providers.map((provider) => provider.providerId);
-  const fallbackProviderId = settings.defaultProviderId && providerIds.includes(settings.defaultProviderId)
-    ? settings.defaultProviderId
-    : providers.find(catalogProviderReady)?.providerId ?? providerIds[0] ?? '';
+  const fallbackProviderId =
+    settings.defaultProviderId && providerIds.includes(settings.defaultProviderId)
+      ? settings.defaultProviderId
+      : (providers.find(catalogProviderReady)?.providerId ?? providerIds[0] ?? '');
   const enabledProviderIds = settings.enabledProviderIds.filter((providerId) => providerIds.includes(providerId));
   return {
     scope: settings.scope,
     defaultProviderId: fallbackProviderId,
     enabledProviderIds: enabledProviderIds.length ? enabledProviderIds : fallbackProviderId ? [fallbackProviderId] : [],
     selectedProviderId: fallbackProviderId,
-    modelByProvider: Object.fromEntries(providers.map((provider) => [
-      provider.providerId,
-      settings.modelByProvider[provider.providerId] ?? provider.models.find((model) => model.enabled)?.modelId ?? '',
-    ])),
-    providerOptionsTextByProvider: Object.fromEntries(providers.map((provider) => [
-      provider.providerId,
-      stringifyProviderOptions(settings.providerOptionsByProvider[provider.providerId]),
-    ])),
+    modelByProvider: Object.fromEntries(
+      providers.map((provider) => [
+        provider.providerId,
+        settings.modelByProvider[provider.providerId] ?? provider.models.find((model) => model.enabled)?.modelId ?? '',
+      ]),
+    ),
+    providerOptionsTextByProvider: Object.fromEntries(
+      providers.map((provider) => [
+        provider.providerId,
+        stringifyProviderOptions(settings.providerOptionsByProvider[provider.providerId]),
+      ]),
+    ),
   };
 }
 
@@ -80,9 +87,7 @@ export function setDraftProviderEnabled(
   const nextEnabled = enabled
     ? [...new Set([...draft.enabledProviderIds, providerId])]
     : draft.enabledProviderIds.filter((item) => item !== providerId);
-  const nextDefault = nextEnabled.includes(draft.defaultProviderId)
-    ? draft.defaultProviderId
-    : nextEnabled[0] ?? '';
+  const nextDefault = nextEnabled.includes(draft.defaultProviderId) ? draft.defaultProviderId : (nextEnabled[0] ?? '');
   return {
     ...draft,
     defaultProviderId: nextDefault,
@@ -91,10 +96,7 @@ export function setDraftProviderEnabled(
   };
 }
 
-export function setDraftDefaultProvider(
-  draft: ProviderSettingsDraft,
-  providerId: string,
-): ProviderSettingsDraft {
+export function setDraftDefaultProvider(draft: ProviderSettingsDraft, providerId: string): ProviderSettingsDraft {
   return {
     ...draft,
     defaultProviderId: providerId,
@@ -103,10 +105,7 @@ export function setDraftDefaultProvider(
   };
 }
 
-export function requestProfileIdForDraftProvider(
-  draft: ProviderSettingsDraft,
-  provider: ProviderCatalogItem,
-): string {
+export function requestProfileIdForDraftProvider(draft: ProviderSettingsDraft, provider: ProviderCatalogItem): string {
   const profiles = provider.capabilities.supportedRequestProfiles ?? [];
   const fallback = profiles.find((profile) => profile.enabled)?.profileId ?? '';
   const options = parseProviderOptionsText(draft.providerOptionsTextByProvider[provider.providerId]);
@@ -114,10 +113,7 @@ export function requestProfileIdForDraftProvider(
   return value || fallback;
 }
 
-export function autoRepairForDraftProvider(
-  draft: ProviderSettingsDraft,
-  providerId: string,
-): boolean {
+export function autoRepairForDraftProvider(draft: ProviderSettingsDraft, providerId: string): boolean {
   const options = parseProviderOptionsText(draft.providerOptionsTextByProvider[providerId]);
   return options?.autoRepairOnValidationFailure === true;
 }
@@ -198,9 +194,7 @@ export function providerOptionValueFromRecord(
   optionKey: string,
 ): ProviderOptionDraftValue {
   const value = options?.[optionKey];
-  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-    ? value
-    : undefined;
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : undefined;
 }
 
 export function setDraftProviderOption(
@@ -268,7 +262,11 @@ export function buildProviderSettingsSaveInput(
       return { ok: false, message: 'Provider 옵션은 JSON object여야 합니다.', providerId };
     }
     if (hasSecretLikeKeyOrValue(parsed)) {
-      return { ok: false, message: 'Provider 옵션에는 API key, token, credential 값을 저장할 수 없습니다.', providerId };
+      return {
+        ok: false,
+        message: 'Provider 옵션에는 API key, token, credential 값을 저장할 수 없습니다.',
+        providerId,
+      };
     }
     providerOptionsByProvider[providerId] = parsed;
   }
@@ -278,10 +276,12 @@ export function buildProviderSettingsSaveInput(
     input: {
       defaultProviderId: defaultProviderId || undefined,
       enabledProviderIds: draft.enabledProviderIds.filter((providerId) => providerIds.has(providerId)),
-      modelByProvider: Object.fromEntries(Object.entries(draft.modelByProvider)
-        .filter(([providerId]) => providerIds.has(providerId))
-        .map(([providerId, modelId]) => [providerId, modelId.trim()])
-        .filter(([, modelId]) => Boolean(modelId))),
+      modelByProvider: Object.fromEntries(
+        Object.entries(draft.modelByProvider)
+          .filter(([providerId]) => providerIds.has(providerId))
+          .map(([providerId, modelId]) => [providerId, modelId.trim()])
+          .filter(([, modelId]) => Boolean(modelId)),
+      ),
       providerOptionsByProvider,
     },
   };
@@ -348,6 +348,7 @@ function hasSecretLikeKeyOrValue(value: unknown): boolean {
   if (typeof value === 'string') return secretValuePattern.test(value.trim());
   if (!value || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some(hasSecretLikeKeyOrValue);
-  return Object.entries(value as JsonRecord)
-    .some(([key, item]) => secretKeyPattern.test(key) || hasSecretLikeKeyOrValue(item));
+  return Object.entries(value as JsonRecord).some(
+    ([key, item]) => secretKeyPattern.test(key) || hasSecretLikeKeyOrValue(item),
+  );
 }

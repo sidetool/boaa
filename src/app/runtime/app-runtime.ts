@@ -7,7 +7,7 @@ import type { BookAnalysisWorkflowGateway } from '../../features/ai/book-analysi
 import type { NativeBookWorkflowBridge } from '../../features/ai/native-workflow/contracts';
 import { RemoteBookAnalysisWorkflowGateway } from '../../features/ai/remote-book-analysis-workflow-gateway';
 import {
-  DesktopProviderControlClient,
+  NativeProviderControlClient,
   RemoteProviderControlClient,
   type ProviderControlClient,
 } from '../../providers/provider-control-client';
@@ -29,11 +29,7 @@ import type {
   RevisionPinnedReaderRepository,
 } from '../../repositories/reader-repository';
 import type { RemoteApiClient } from '../../services/remote/remote-api-client';
-import {
-  LazyNativeBookAnalysisWorkflowGateway,
-  LazyNativeTTSCacheGateway,
-  TauriNativeBookWorkflowBridge,
-} from '../../platform/tauri';
+import { LazyNativeBookAnalysisWorkflowGateway, TauriNativeBookWorkflowBridge } from '../../platform/tauri';
 
 export interface ProductLibraryNoticeProps {
   bookCount: number;
@@ -49,7 +45,7 @@ export interface ProductLifecycleProps {
 
 export interface AppRuntime {
   readonly dispose?: () => void;
-  /** Optional product composition; omitted by existing desktop/self-host entrypoints. */
+  /** Optional product composition; omitted by mobile and self-host entrypoints. */
   readonly product?: {
     readonly kind: 'local-static';
     readonly StoragePanel: ComponentType;
@@ -80,7 +76,7 @@ export interface AppRuntimeDependencies {
   readonly providerRuntimeFactory?: () => ReaderProviderRuntime;
   readonly platformRuntimeDetector?: () => PlatformRuntimeInfo;
   readonly remoteProviderControlClientFactory?: (apiClient: RemoteApiClient) => ProviderControlClient;
-  readonly desktopProviderControlClientFactory?: () => ProviderControlClient;
+  readonly nativeProviderControlClientFactory?: () => ProviderControlClient;
   readonly remoteBookAnalysisWorkflowGatewayFactory?: (apiClient: RemoteApiClient) => BookAnalysisWorkflowGateway;
   readonly nativeBookWorkflowBridgeFactory?: () => NativeBookWorkflowBridge;
   readonly nativeBookAnalysisWorkflowGatewayFactory?: (
@@ -133,10 +129,14 @@ export function createAppRuntime(dependencies: AppRuntimeDependencies = {}): App
     bookAnalysisWorkflowGateway =
       dependencies.remoteBookAnalysisWorkflowGatewayFactory?.(providerApiClient) ??
       new RemoteBookAnalysisWorkflowGateway(providerApiClient);
-  } else if (providerExecutionRuntime === 'desktop') {
-    providerControlClient = dependencies.desktopProviderControlClientFactory?.() ?? new DesktopProviderControlClient();
-    if (platformRuntime.kind === 'tauri-desktop' && nativeWorkflowRepository(readerRuntime.readerRepository)) {
-      ttsCacheGateway = dependencies.nativeTTSCacheGatewayFactory?.() ?? new LazyNativeTTSCacheGateway();
+  } else if (providerExecutionRuntime === 'native') {
+    providerControlClient = dependencies.nativeProviderControlClientFactory?.() ?? new NativeProviderControlClient();
+    // Android uses the secure provider client by default. Batch jobs and the cache are opt-in.
+    ttsCacheGateway = dependencies.nativeTTSCacheGatewayFactory?.();
+    if (
+      (dependencies.nativeBookWorkflowBridgeFactory || dependencies.nativeBookAnalysisWorkflowGatewayFactory) &&
+      nativeWorkflowRepository(readerRuntime.readerRepository)
+    ) {
       const bridge = dependencies.nativeBookWorkflowBridgeFactory?.() ?? new TauriNativeBookWorkflowBridge();
       bookAnalysisWorkflowGateway =
         dependencies.nativeBookAnalysisWorkflowGatewayFactory?.(bridge, readerRuntime.readerRepository) ??

@@ -2,7 +2,7 @@ import { Copy } from 'lucide-react';
 import { useServerAccessLink } from './use-server-access-link';
 import './server-access.css';
 
-/** Shared by the desktop host and authenticated self-host web settings. No credentials in the QR. */
+/** Share the self-host address without credentials in the QR code. */
 export function ServerAccessLink({ url }: { readonly url: string }) {
   const { qr, copy, message, input } = useServerAccessLink(url);
   return (

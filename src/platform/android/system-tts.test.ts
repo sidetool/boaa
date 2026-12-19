@@ -253,14 +253,14 @@ describe('Android system TTS provider boundary', () => {
       isMobileWebView: true,
       userAgent: 'Android',
     });
-    const desktop = createPlatformSystemTTSProvider({
-      kind: 'tauri-desktop',
-      hasTauri: true,
+    const browser = createPlatformSystemTTSProvider({
+      kind: 'browser',
+      hasTauri: false,
       isMobileWebView: false,
       userAgent: 'Windows',
     });
 
     expect(mobile).toBeInstanceOf(AndroidSystemTTSProvider);
-    expect(desktop).not.toBeInstanceOf(AndroidSystemTTSProvider);
+    expect(browser).not.toBeInstanceOf(AndroidSystemTTSProvider);
   });
 });

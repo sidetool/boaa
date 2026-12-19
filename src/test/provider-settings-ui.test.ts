@@ -401,8 +401,8 @@ describe('provider settings UI helpers', () => {
     expect(
       providerReadinessLabel(
         provider('openai', {
-          executionTarget: 'desktop_secure_local',
-          secretPolicy: 'desktop_secure_store_only',
+          executionTarget: 'native_secure_local',
+          secretPolicy: 'native_secure_store_only',
           secretConfigured: false,
         }),
       ),

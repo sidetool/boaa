@@ -1,15 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-#[cfg(target_os = "android")]
 use tauri::{
     plugin::{Builder as PluginBuilder, PluginHandle, TauriPlugin},
     Manager, Runtime,
 };
 
-#[cfg(target_os = "android")]
 const ANDROID_DOCUMENT_IO_PLUGIN: &str = "documentIo";
 
-#[cfg(target_os = "android")]
 struct AndroidDocumentIo<R: Runtime>(PluginHandle<R>);
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -137,7 +134,6 @@ pub(crate) struct FolderIdRequest {
     folder_id: String,
 }
 
-#[cfg(target_os = "android")]
 fn android_document_io(
     app: &tauri::AppHandle,
 ) -> Result<tauri::State<'_, AndroidDocumentIo<tauri::Wry>>, String> {
@@ -150,39 +146,22 @@ pub(crate) async fn android_document_io_pick(
     app: tauri::AppHandle,
     request: PickDocumentsRequest,
 ) -> Result<PickDocumentsResponse, String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("pickDocuments", request)
-            .await
-            .map_err(|error| format!("Android document picker failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android document picker is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("pickDocuments", request)
+        .await
+        .map_err(|error| format!("Android document picker failed: {error}"))
 }
 
 #[tauri::command]
 pub(crate) async fn android_document_io_pick_folder(
     app: tauri::AppHandle,
 ) -> Result<PickFolderResponse, String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("pickFolder", ())
-            .await
-            .map_err(|error| format!("Android folder picker failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        Err("Android folder picker is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("pickFolder", ())
+        .await
+        .map_err(|error| format!("Android folder picker failed: {error}"))
 }
 
 #[tauri::command]
@@ -190,20 +169,11 @@ pub(crate) async fn android_document_io_scan_folder(
     app: tauri::AppHandle,
     request: ScanFolderRequest,
 ) -> Result<ScanFolderResponse, String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("scanFolder", request)
-            .await
-            .map_err(|error| format!("Android folder scan failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android folder scan is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("scanFolder", request)
+        .await
+        .map_err(|error| format!("Android folder scan failed: {error}"))
 }
 
 #[tauri::command]
@@ -211,20 +181,11 @@ pub(crate) async fn android_document_io_open_folder_file(
     app: tauri::AppHandle,
     request: OpenFolderFileRequest,
 ) -> Result<OpenFolderFileResponse, String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("openFolderFile", request)
-            .await
-            .map_err(|error| format!("Android folder file open failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android folder file open is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("openFolderFile", request)
+        .await
+        .map_err(|error| format!("Android folder file open failed: {error}"))
 }
 
 #[tauri::command]
@@ -232,20 +193,11 @@ pub(crate) async fn android_document_io_forget_folder(
     app: tauri::AppHandle,
     request: FolderIdRequest,
 ) -> Result<(), String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("forgetFolder", request)
-            .await
-            .map_err(|error| format!("Android folder permission removal failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android folder permission is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("forgetFolder", request)
+        .await
+        .map_err(|error| format!("Android folder permission removal failed: {error}"))
 }
 
 #[tauri::command]
@@ -253,20 +205,11 @@ pub(crate) async fn android_document_io_read_chunk(
     app: tauri::AppHandle,
     request: ReadDocumentChunkRequest,
 ) -> Result<ReadDocumentChunkResponse, String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("readChunk", request)
-            .await
-            .map_err(|error| format!("Android document read failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android document reader is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("readChunk", request)
+        .await
+        .map_err(|error| format!("Android document read failed: {error}"))
 }
 
 #[tauri::command]
@@ -274,20 +217,11 @@ pub(crate) async fn android_document_io_release(
     app: tauri::AppHandle,
     request: DocumentTokenRequest,
 ) -> Result<(), String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("releaseDocument", request)
-            .await
-            .map_err(|error| format!("Android document cache release failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android document cache is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("releaseDocument", request)
+        .await
+        .map_err(|error| format!("Android document cache release failed: {error}"))
 }
 
 #[tauri::command]
@@ -295,20 +229,11 @@ pub(crate) async fn android_document_io_begin_save(
     app: tauri::AppHandle,
     request: BeginSaveDocumentRequest,
 ) -> Result<BeginSaveDocumentResponse, String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("beginSave", request)
-            .await
-            .map_err(|error| format!("Android save picker failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android save picker is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("beginSave", request)
+        .await
+        .map_err(|error| format!("Android save picker failed: {error}"))
 }
 
 #[tauri::command]
@@ -316,20 +241,11 @@ pub(crate) async fn android_document_io_write_chunk(
     app: tauri::AppHandle,
     request: WriteDocumentChunkRequest,
 ) -> Result<WriteDocumentChunkResponse, String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("writeChunk", request)
-            .await
-            .map_err(|error| format!("Android document write failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android document writer is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("writeChunk", request)
+        .await
+        .map_err(|error| format!("Android document write failed: {error}"))
 }
 
 #[tauri::command]
@@ -337,20 +253,11 @@ pub(crate) async fn android_document_io_finish_save(
     app: tauri::AppHandle,
     request: DocumentTokenRequest,
 ) -> Result<(), String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("finishSave", request)
-            .await
-            .map_err(|error| format!("Android document finalize failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android document writer is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("finishSave", request)
+        .await
+        .map_err(|error| format!("Android document finalize failed: {error}"))
 }
 
 #[tauri::command]
@@ -358,23 +265,13 @@ pub(crate) async fn android_document_io_abort_save(
     app: tauri::AppHandle,
     request: DocumentTokenRequest,
 ) -> Result<(), String> {
-    #[cfg(target_os = "android")]
-    {
-        return android_document_io(&app)?
-            .0
-            .run_mobile_plugin_async("abortSave", request)
-            .await
-            .map_err(|error| format!("Android document abort failed: {error}"));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = app;
-        let _ = request;
-        Err("Android document writer is unavailable on this platform".to_string())
-    }
+    android_document_io(&app)?
+        .0
+        .run_mobile_plugin_async("abortSave", request)
+        .await
+        .map_err(|error| format!("Android document abort failed: {error}"))
 }
 
-#[cfg(target_os = "android")]
 pub(crate) fn init_android_document_io<R: Runtime>() -> TauriPlugin<R> {
     PluginBuilder::new(ANDROID_DOCUMENT_IO_PLUGIN)
         .setup(|app, api| {

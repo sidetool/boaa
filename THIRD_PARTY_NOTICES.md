@@ -22,23 +22,12 @@ Its license is included at `third_party/licenses/jose/LICENSE.md` in the static 
 
 `packages/extension-runtime` uses `quickjs-emscripten-core` and the release-sync QuickJS WebAssembly variant at
 0.32.0 (MIT), including the QuickJS engine notices. The copied license text is under
-`third_party/licenses/quickjs/`. The desktop embedded server includes this execution boundary. Its notices and the runtime binary's own notices must accompany the installer.
+`third_party/licenses/quickjs/`. Include these licenses with distributions of the extension runtime.
 
-## Bundled Desktop metadata collector
-
-The optional `웹소설 표지·작품 정보` trusted extension is packaged in Desktop releases as a Python/PyInstaller
-sidecar. Its direct runtime/build dependencies include Python, FastAPI, Uvicorn, HTTPX, Beautiful Soup, lxml,
-Playwright, Pydantic and PyInstaller. These projects use their own PSF, MIT, BSD, Apache-2.0 and PyInstaller
-bootloader-exception terms. The generated executable is not committed to this source repository.
-
-`pnpm collector:bundle` creates an isolated Python environment and emits the exact component inventory at
-`src-tauri/collector-sidecar/python-license-inventory.json`. It also copies each component's detected license texts,
-the BOAA collector license and the Python runtime license under the packaged `collector-sidecar/third_party/licenses/`
-resource. The build fails when a component is unclassified or has no copied license file. This inventory is generated
-for the Desktop sidecar and is separate from the pnpm production inventory.
+## Optional metadata collector
 
 The optional `compose.metadata-collector.yaml` image installs the collector's public metadata runtime without the
-Playwright authentication or PyInstaller build extras. It is built from source by the self-host operator and includes
+browser authentication extras. It is built from source by the self-host operator and includes
 this notice and the project license. Publishing an official prebuilt collector container still requires an inventory
 for its exact Python base image and installed runtime distributions.
 
@@ -46,7 +35,7 @@ The separate `compose.metadata-collector-auth.yaml` profile replaces that servic
 that additionally installs Playwright, Camoufox, Xvfb and their Debian runtime dependencies. It is not included in the
 base BOAA image or the public-metadata collector image. The source Dockerfile copies this notice and the project
 license, but publishing an official prebuilt auth image still requires an exact Python, Debian package and Camoufox
-license/source inventory for the built artifact; the Desktop sidecar inventory is not evidence for that container.
+license/source inventory for the built artifact.
 
 ## Optional local TTS sidecar
 
@@ -100,7 +89,7 @@ it does not embed the Mangayomi application or redistribute repository source sc
 
 HTML and CSS selection uses pinned `linkedom@0.18.12` and its dependency graph. The npm inventory records exact
 versions and declared licenses; captured upstream license files are under `third_party/licenses/mangayomi-dom/`.
-These notices accompany the Windows sidecar and Hosted image. `boolbase@1.0.0` declares ISC but omits the license
+These notices accompany the hosted image. `boolbase@1.0.0` declares ISC but omits the license
 text in its npm archive; its copyright/permission notice was captured from
 <https://raw.githubusercontent.com/fb55/boolbase/master/LICENSE> on 2026-09-13.
 
@@ -114,11 +103,6 @@ Mozilla and bundled dependency notices. BOAA modifies Juggler's cross-origin red
 MPL-2.0; the patch and rebuild instructions are in `packages/browser-runtime/harden-browser.py` and
 `packages/browser-runtime/HARDENING.md`. Browser and fingerprint model downloads occur during the build.
 No Mangayomi application source or private extension code is redistributed as part of this adapter.
-
-The Windows portable executable uses the system Microsoft Edge WebView2 Evergreen Runtime.
-It does not redistribute a Fixed Version Runtime. If missing, users are directed to Microsoft's
-runtime installation page. The portable Python collector uses the bundled source runtime's Node
-through Playwright's `PLAYWRIGHT_NODEJS_PATH`; Node's license remains in extension-sidecar.
 
 ## Source cover thumbnails
 
@@ -144,21 +128,6 @@ resolved. Passing either automated inventory check is not legal approval.
 
 This inventory records engineering provenance and is not legal advice.
 
-## Cloudflare Tunnel desktop connector
-
-The embedded desktop runtime includes cloudflared 2026.9.1 for optional remote access.
-Copyright Cloudflare, Inc. Distributed under the Apache License, Version 2.0.
-Source: https://github.com/cloudflare/cloudflared/tree/2026.9.1
-License: `third_party/licenses/cloudflared/LICENSE` (also copied beside the bundled executable).
-The Cloudflare service's terms and availability are separate from the software license.
-
-## Windows candidate source capture
-
-Windows Cargo notices and pinned archive, Redis/Cygwin and libvips sources are recorded in
-`third_party/windows-cargo-inventory.json` and `third_party/windows-source-manifest.json`.
-See `third_party/windows-sources.md` for capture scope, rebuild information and the companion source archive.
-This capture does not close the final binary redistribution gate described above.
-
 ## Embedded ByeDPI in Docker server images
 
 The managed Docker API image includes [ByeDPI](https://github.com/hufrea/byedpi), release v0.17.3, revision `7efde1b1296eaaa187b70e951894dde17527489c`, under the MIT license. The binary is compiled from the pinned upstream source without application-specific changes. The image includes the upstream license, README, source archive, revision/checksum record, and build recipe under `/usr/local/share/byedpi/`. See `deploy/byedpi.Dockerfile` and `deploy/byedpi-integration.md`.
@@ -168,7 +137,7 @@ Optional APK, Camoufox browser, and Python metadata execution hosts are separate
 ## Hosted server candidate evidence
 
 The managed server release uses a separate final-artifact gate for the six hosted
-images on amd64 and arm64. It does not open the global desktop/Android binary
+images on amd64 and arm64. It does not open the global Android binary
 release gate. See `third_party/server-sources.md`, the pinned source/component
 manifests and the per-image release evidence for its precise distribution scope.
 Each image includes this notice, project terms, source instructions and component

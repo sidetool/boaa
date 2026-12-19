@@ -83,7 +83,7 @@ loader가 끝날 때까지 동시 실행 슬롯을 점유한다. 같은 key의 �
 
 ### 저장 전 바로 읽기와 캐시
 
-Self-host와 내장 self-host 데스크톱의 Mangayomi/APK 이미지 소스는 회차 전체 다운로드 전에
+Self-host 서버의 Mangayomi/APK 이미지 소스는 회차 전체 다운로드 전에
 이미지 목록만 조회해 바로 읽을 수 있다. 기존 서버가 `sourceStreaming`을 알리지 않거나 다른
 소스 종류이면 기존 다운로드 경로를 유지한다.
 
@@ -413,8 +413,7 @@ POPULAR/LATEST와 extension-defined select/sort filter를 실제 목록에 투�
 상세 진입/원클릭 추가, 영구 원격 표지, text-detail형 상세·회차 표와 작은 `+` 로컬 추가 동선도 두 번째
 source에서 확인했다.
 이는 주기적 background polling/notification,
-모든 Mihon extension 호환, HTTPS Web의 HTTP LAN mixed-content/PNA, target-host Docker/NPM 및 Tauri managed
-sidecar 완료를 뜻하지 않는다.
+모든 Mihon extension 호환, HTTPS Web의 HTTP LAN mixed-content/PNA, target-host Docker/NPM 검증 완료를 뜻하지 않는다.
 
 ## 가져오기 연결의 crash·다중 창 복구
 
@@ -470,6 +469,6 @@ Cloud folder 안에서는 현재 위치를 source connector와 account connectio
 한 거대한 optional interface로 합치지 않는다. 배포 직후에는 실제 WireGuard/NPM host에서 HTTPS origin,
 OAuth callback, 컨테이너·volume 재생성 및 합법적으로 설치한 Mihon extension 하나의 live gate를 수행한다.
 Suwayomi source preference와 Library 원격 작품/foreground 새 회차 확인은 구현됐다. 다음 source 후보는 사용자가 실제로
-요청할 때의 선택적 새 회차 알림/자동 다운로드 정책, HTTPS→HTTP LAN PNA/managed sidecar와 장기 연재 segmented
+요청할 때의 선택적 새 회차 알림/자동 다운로드 정책, HTTPS→HTTP LAN PNA와 장기 연재 segmented
 storage다. 사후 Library 작품 병합은 개발 단계에서는 우선하지 않는다. Dropbox/Google의 강제 token expiry·권한
 철회·대형 파일 취소는 connector 공통 회귀 gate에서 함께 확인한다.

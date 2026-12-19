@@ -77,9 +77,9 @@ export interface AIWorkflowPanelData {
 
 export interface AIAnalysisPanelData {
   readonly showDeveloperTools: boolean;
-  readonly desktopProviderMode: boolean;
+  readonly nativeProviderMode: boolean;
   readonly mockDisabled?: boolean;
-  readonly desktopAnalysisDisabled: boolean;
+  readonly nativeAnalysisDisabled: boolean;
   readonly remoteAnalysisDisabled: boolean;
   readonly labelRepairDisabled: boolean;
   readonly graphMergeDisabled: boolean;
@@ -190,7 +190,7 @@ export interface AIAddonPanelActions {
   };
   readonly analysis: {
     runMock(): void | Promise<unknown>;
-    runDesktop(): void | Promise<unknown>;
+    runNative(): void | Promise<unknown>;
     runRemote(): void | Promise<unknown>;
     repairLabels(): void | Promise<unknown>;
     runWorkflow(workflowId: ExtensionContributionId): void | Promise<unknown>;

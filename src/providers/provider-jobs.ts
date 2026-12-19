@@ -2,16 +2,16 @@ import type { TTSRenderSpec } from './tts-render-spec';
 import type { ProviderCapabilitySnapshot } from './provider-capability';
 
 export type ProviderExecutionTarget =
-  'browser_local' | 'desktop_secure_local' | 'server_worker' | 'external_local_endpoint';
+  'browser_local' | 'native_secure_local' | 'server_worker' | 'external_local_endpoint';
 
 export type ProviderSecretPolicy =
   | 'no_secret_required'
   | 'server_env_only'
   | 'server_encrypted_store'
-  | 'desktop_secure_store_only'
+  | 'native_secure_store_only'
   | 'external_local_endpoint_only';
 
-export type ProviderSecretSource = 'env' | 'user_encrypted' | 'desktop_secure_store' | 'android_secure_store';
+export type ProviderSecretSource = 'env' | 'user_encrypted' | 'android_secure_store';
 
 export type ProviderSettingsScope = 'llm_labeling' | 'tts_synthesis';
 

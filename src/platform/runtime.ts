@@ -1,5 +1,5 @@
-export type PlatformRuntimeKind = 'browser' | 'tauri-desktop' | 'tauri-mobile';
-export type ProviderExecutionRuntimeKind = 'server' | 'desktop' | 'none';
+export type PlatformRuntimeKind = 'browser' | 'tauri-mobile';
+export type ProviderExecutionRuntimeKind = 'server' | 'native' | 'none';
 
 export interface PlatformRuntimeInfo {
   readonly kind: PlatformRuntimeKind;
@@ -41,11 +41,11 @@ function runtimeHasTauri(windowLike: RuntimeWindowLike | undefined): boolean {
   // Only the bundled app origin may opt into native behavior.
   if (location && (location.protocol === 'http:' || location.protocol === 'https:')) {
     const bundled = location.hostname === 'tauri.localhost';
-    const desktopDev =
+    const mobileDev =
       import.meta.env.DEV &&
       (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
       location.port === '1421';
-    if (!bundled && !desktopDev) return false;
+    if (!bundled && !mobileDev) return false;
   }
   return Boolean(
     windowLike?.isTauri ||
@@ -69,11 +69,10 @@ function runtimeLooksMobile(windowLike: RuntimeWindowLike | undefined): boolean 
 
 export function detectPlatformRuntime(windowLike?: RuntimeWindowLike): PlatformRuntimeInfo {
   const target = windowLike ?? (typeof window !== 'undefined' ? (window as unknown as RuntimeWindowLike) : undefined);
-  const hasTauri = runtimeHasTauri(target);
-  const isMobileWebView = hasTauri && runtimeLooksMobile(target);
+  const isMobileWebView = runtimeHasTauri(target) && runtimeLooksMobile(target);
   return {
-    kind: !hasTauri ? 'browser' : isMobileWebView ? 'tauri-mobile' : 'tauri-desktop',
-    hasTauri,
+    kind: isMobileWebView ? 'tauri-mobile' : 'browser',
+    hasTauri: isMobileWebView,
     isMobileWebView,
     userAgent: target?.navigator?.userAgent ?? '',
   };
@@ -104,10 +103,6 @@ export function resolveProviderExecutionRuntime(input: {
   readonly hasSyncApiClient: boolean;
 }): ProviderExecutionRuntimeKind {
   if (input.hasRemoteApiClient || input.hasSyncApiClient) return 'server';
-  if (
-    input.backendMode === 'local' &&
-    (input.platformKind === 'tauri-desktop' || input.platformKind === 'tauri-mobile')
-  )
-    return 'desktop';
+  if (input.backendMode === 'local' && input.platformKind === 'tauri-mobile') return 'native';
   return 'none';
 }

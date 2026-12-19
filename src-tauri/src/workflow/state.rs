@@ -6,7 +6,7 @@ use super::command_contract::{
     NativeWorkflowStage, NativeWorkflowStatus, COMPACT_WORKFLOW_SCHEMA_VERSION, MAX_WORKFLOW_JOBS,
     STRUCTURED_JSON_BATCH_RESULT_VERSION, STRUCTURED_JSON_BATCH_VERSION,
 };
-use crate::ai::command_contract::{DesktopStructuredJsonRequest, ProviderExecutionMetadata};
+use crate::ai::command_contract::{NativeStructuredJsonRequest, ProviderExecutionMetadata};
 use crate::native_identity::{integrity_hash, persistent_id128};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -35,7 +35,7 @@ pub(super) struct PersistedWorkflowJob {
     #[serde(default)]
     pub(super) request_hash: Option<String>,
     #[serde(default)]
-    pub(super) request: Option<DesktopStructuredJsonRequest>,
+    pub(super) request: Option<NativeStructuredJsonRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) batch: Option<PersistedWorkflowBatch>,
     #[serde(default)]
@@ -61,7 +61,7 @@ pub(super) struct PersistedWorkflowBatchUnit {
     pub(super) packet_fingerprint: String,
     pub(super) request_hash: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) request: Option<DesktopStructuredJsonRequest>,
+    pub(super) request: Option<NativeStructuredJsonRequest>,
     pub(super) status: PersistedWorkflowBatchUnitStatus,
     pub(super) attempt: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -753,7 +753,7 @@ pub(super) enum WorkflowJournalEvent {
         job_id: String,
         fence: u64,
         request_hash: String,
-        request: DesktopStructuredJsonRequest,
+        request: NativeStructuredJsonRequest,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         job_type: Option<NativeWorkflowJobType>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

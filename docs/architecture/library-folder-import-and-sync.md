@@ -16,7 +16,7 @@ Last updated: 2026-08-01
 
 1. Library 상단의 폴더 아이콘 또는 모바일 더보기에서 `책장 폴더`를 연다.
 2. 폴더를 선택한다.
-   - Browser/Tauri desktop: File System Access directory handle
+   - Browser: File System Access directory handle
    - Android: Storage Access Framework `ACTION_OPEN_DOCUMENT_TREE`
 3. 형식, 최소/최대 MB, 하위 폴더 포함을 선택한다.
 4. 미리보기에서 새 책, 원본 변경, 기존 책 연결, 최신, 원본 없음, 제외 파일을 구분한다.
@@ -74,7 +74,6 @@ Cloud Vault와 Dropbox payload에 포함하지 않는다. 소설 원문도 기�
 | 환경                 | 선택/읽기                   | 자동 재확인                                             | 현재 한계                                         |
 | -------------------- | --------------------------- | ------------------------------------------------------- | ------------------------------------------------- |
 | Browser / hosted web | File System Access handle   | permission이 유지된 foreground tab에서 visibility + 5분 | 지원 브라우저만 가능, server filesystem 접근 없음 |
-| Tauri desktop        | WebView directory handle    | 앱 foreground/visibility + 5분                          | native filesystem watcher는 아직 없음             |
 | Android              | SAF tree URI + chunk bridge | 앱 foreground/visibility + 5분                          | WorkManager는 원본 import를 실행하지 않음         |
 
 Android background worker가 WebView IndexedDB를 직접 수정하지 않도록 했다. 앱이 종료된 동안 변경된 파일은
@@ -84,7 +83,7 @@ Android background worker가 WebView IndexedDB를 직접 수정하지 않도록 
 
 - contract/reconcile: `src/library-folders/`
 - device-local state: `src/library-folders/local-state.ts`
-- Browser/Tauri adapter: `src/platform/library-folder-io.ts`
+- Browser adapter: `src/platform/library-folder-io.ts`
 - Android adapter: `src/platform/android/library-folder-io.ts`
 - Android SAF tree plugin: `src-tauri/mobile/android/DocumentIoPlugin.kt`
 - controller/UI: `src/features/library-folders/`
@@ -92,8 +91,7 @@ Android background worker가 WebView IndexedDB를 직접 수정하지 않도록 
 ## 남은 작업
 
 - physical Android에서 tree 선택, 재실행 뒤 permission, 대량 TXT/EPUB/PDF/archive import와 rename/delete 검증
-- packaged Windows/macOS/Linux에서 directory handle 지속성과 permission 재요청 검증
+- 지원 브라우저에서 폴더 권한 유지와 재요청 검증
 - 20,000개에 가까운 폴더의 실제 scan/import 메모리·시간 evidence
-- native desktop watcher 또는 저비용 background change hint. 실제 import/IndexedDB mutation은 계속 foreground에서 수행
 - 암호 archive의 자동 동기화 UX. 현재 password 없는 archive만 자동 처리하고 실패 항목은 panel에 남긴다.
 - quick metadata가 유지된 채 content만 바뀌는 비정상 provider를 위한 명시적 정밀 hash scan

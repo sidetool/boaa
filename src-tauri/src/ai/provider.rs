@@ -1,51 +1,9 @@
-use super::command_contract::{DesktopStructuredJsonResponse, ProviderExecutionMetadata};
+use super::command_contract::{NativeStructuredJsonResponse, ProviderExecutionMetadata};
 use super::schema::{schema_hash, standard_json_schema, supports_openai_strict_schema};
-use crate::google_service_account::{
-    read_google_service_account_credential, GoogleServiceAccountCredential,
-};
-#[cfg(test)]
-use crate::provider_http::{native_provider_http_client, NATIVE_AI_REQUEST_TIMEOUT_SECS};
-use crate::provider_http::{numeric_provider_option, provider_send_error, string_provider_option};
-use jsonwebtoken::{Algorithm, EncodingKey, Header};
-use serde::Serialize;
+use crate::provider_http::{numeric_provider_option, provider_send_error};
 use serde_json::{json, Map, Value};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
-#[derive(Serialize)]
-struct ServiceAccountJwtClaims<'a> {
-    iss: &'a str,
-    scope: &'a str,
-    aud: &'a str,
-    iat: usize,
-    exp: usize,
-}
-fn normalize_vertex_model_id(model_id: &str) -> &str {
-    let trimmed = model_id.trim();
-    if let Some(stripped) = trimmed.strip_prefix("models/") {
-        return stripped;
-    }
-    if let Some((_, stripped)) = trimmed.rsplit_once("/models/") {
-        return stripped;
-    }
-    trimmed
-}
-
-fn validate_vertex_path_segment(label: &str, value: &str) -> Result<String, String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Err(format!("{} is required", label));
-    }
-    if trimmed.len() > 128 {
-        return Err(format!("{} is too long", label));
-    }
-    if !trimmed
-        .chars()
-        .all(|item| item.is_ascii_alphanumeric() || item == '-' || item == '_' || item == '.')
-    {
-        return Err(format!("{} contains unsupported characters", label));
-    }
-    Ok(trimmed.to_string())
-}
 async fn post_json(
     client: &reqwest::Client,
     provider_name: &str,
@@ -88,7 +46,7 @@ pub(super) async fn generate_openai_json(
     client: &reqwest::Client,
     call: NativeStructuredJsonCall<'_>,
     api_key: String,
-) -> Result<DesktopStructuredJsonResponse, String> {
+) -> Result<NativeStructuredJsonResponse, String> {
     let NativeStructuredJsonCall {
         model_id,
         prompt,
@@ -147,7 +105,7 @@ pub(super) async fn generate_openai_json(
     if let Some(reason) = incomplete_reason {
         return Err(format!("provider_output_incomplete: OpenAI {}", reason));
     }
-    Ok(DesktopStructuredJsonResponse {
+    Ok(NativeStructuredJsonResponse {
         execution_metadata: ProviderExecutionMetadata {
             provider_id: "openai".to_string(),
             provider_request_id: optional_string(response.get("id")),
@@ -185,7 +143,7 @@ pub(super) async fn generate_anthropic_json(
     schema_version: Option<&str>,
     options: &Map<String, Value>,
     api_key: String,
-) -> Result<DesktopStructuredJsonResponse, String> {
+) -> Result<NativeStructuredJsonResponse, String> {
     let max_tokens = numeric_provider_option(options, "maxOutputTokens").unwrap_or(8192.0);
     let response_schema = standard_json_schema(response_schema);
     let response_schema_hash = schema_hash(&response_schema);
@@ -229,7 +187,7 @@ pub(super) async fn generate_anthropic_json(
     if let Some(reason) = incomplete_reason {
         return Err(format!("provider_output_incomplete: Anthropic {}", reason));
     }
-    Ok(DesktopStructuredJsonResponse {
+    Ok(NativeStructuredJsonResponse {
         execution_metadata: ProviderExecutionMetadata {
             provider_id: "anthropic".to_string(),
             provider_request_id: optional_string(response.get("id")),
@@ -261,7 +219,7 @@ pub(super) async fn generate_gemini_ai_studio_json(
     schema_version: Option<&str>,
     options: &Map<String, Value>,
     api_key: String,
-) -> Result<DesktopStructuredJsonResponse, String> {
+) -> Result<NativeStructuredJsonResponse, String> {
     let response_schema_hash = schema_hash(&response_schema);
     let body = gemini_generate_content_body(prompt, response_schema, options);
     let started_at = Instant::now();
@@ -275,116 +233,6 @@ pub(super) async fn generate_gemini_ai_studio_json(
     .await?;
     gemini_response(
         "gemini-ai-studio",
-        model_id,
-        prompt,
-        schema_version,
-        response_schema_hash,
-        response,
-        started_at.elapsed().as_millis() as u64,
-    )
-}
-
-async fn fetch_google_oauth_access_token(
-    client: &reqwest::Client,
-    credential: &GoogleServiceAccountCredential,
-) -> Result<String, String> {
-    let token_uri = credential
-        .token_uri
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("https://oauth2.googleapis.com/token");
-    if !token_uri.starts_with("https://") {
-        return Err("Vertex credential token endpoint is invalid".to_string());
-    }
-    let issued_at = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| "system clock is invalid for Vertex authentication".to_string())?
-        .as_secs() as usize;
-    let claims = ServiceAccountJwtClaims {
-        iss: credential.client_email.trim(),
-        scope: "https://www.googleapis.com/auth/cloud-platform",
-        aud: token_uri,
-        iat: issued_at,
-        exp: issued_at + 3600,
-    };
-    let key = EncodingKey::from_rsa_pem(credential.private_key.as_bytes())
-        .map_err(|_| "Vertex credential private key could not be used".to_string())?;
-    let assertion = jsonwebtoken::encode(&Header::new(Algorithm::RS256), &claims, &key)
-        .map_err(|_| "Vertex credential signing failed".to_string())?;
-    let response = client
-        .post(token_uri)
-        .form(&[
-            ("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"),
-            ("assertion", assertion.as_str()),
-        ])
-        .send()
-        .await
-        .map_err(|error| provider_send_error("Vertex authentication", "request", error))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!(
-            "Vertex authentication failed with status {}",
-            status.as_u16()
-        ));
-    }
-    let value = response
-        .json::<Value>()
-        .await
-        .map_err(|_| "Vertex authentication returned invalid JSON".to_string())?;
-    value
-        .get("access_token")
-        .and_then(Value::as_str)
-        .filter(|token| !token.trim().is_empty())
-        .map(str::to_string)
-        .ok_or_else(|| "Vertex authentication returned no access token".to_string())
-}
-
-pub(super) async fn generate_gemini_vertex_json(
-    client: &reqwest::Client,
-    model_id: &str,
-    prompt: &str,
-    response_schema: Value,
-    schema_version: Option<&str>,
-    options: &Map<String, Value>,
-    credential_path: &str,
-) -> Result<DesktopStructuredJsonResponse, String> {
-    let credential = read_google_service_account_credential(credential_path)?;
-    let project = string_provider_option(options, "project")
-        .or_else(|| {
-            credential
-                .project_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_string)
-        })
-        .ok_or_else(|| "Vertex project is required".to_string())?;
-    let location =
-        string_provider_option(options, "location").unwrap_or_else(|| "global".to_string());
-    let project_segment = validate_vertex_path_segment("Vertex project", &project)?;
-    let location_segment = validate_vertex_path_segment("Vertex location", &location)?;
-    let model_segment =
-        validate_vertex_path_segment("Vertex model", normalize_vertex_model_id(model_id))?;
-    let access_token = fetch_google_oauth_access_token(client, &credential).await?;
-    let response_schema_hash = schema_hash(&response_schema);
-    let body = gemini_generate_content_body(prompt, response_schema, options);
-    let started_at = Instant::now();
-    let response = post_json(
-        client,
-        "Gemini Vertex",
-        format!(
-            "https://aiplatform.googleapis.com/v1/projects/{}/locations/{}/publishers/google/models/{}:generateContent",
-            project_segment,
-            location_segment,
-            model_segment
-        ),
-        vec![("Authorization", format!("Bearer {}", access_token))],
-        body,
-    )
-    .await?;
-    gemini_response(
-        "gemini-vertex",
         model_id,
         prompt,
         schema_version,
@@ -482,7 +330,7 @@ fn gemini_response(
     response_schema_hash: String,
     response: Value,
     latency_ms: u64,
-) -> Result<DesktopStructuredJsonResponse, String> {
+) -> Result<NativeStructuredJsonResponse, String> {
     let finish_reason = optional_string(response.pointer("/candidates/0/finishReason"));
     let block_reason = optional_string(response.pointer("/promptFeedback/blockReason"));
     let incomplete_reason = block_reason
@@ -495,7 +343,7 @@ fn gemini_response(
     if text.trim().is_empty() {
         return Err("provider_output_incomplete: Gemini empty_output".to_string());
     }
-    Ok(DesktopStructuredJsonResponse {
+    Ok(NativeStructuredJsonResponse {
         execution_metadata: ProviderExecutionMetadata {
             provider_id: provider_id.to_string(),
             provider_request_id: optional_string(response.get("responseId")),
@@ -578,32 +426,6 @@ fn gemini_ai_studio_headers(api_key: &str) -> Vec<(&'static str, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
-
-    #[test]
-    fn validates_vertex_url_segments() {
-        assert_eq!(
-            validate_vertex_path_segment("Vertex project", "demo-project.1")
-                .expect("valid project"),
-            "demo-project.1",
-        );
-        assert!(validate_vertex_path_segment("Vertex project", "projects/demo-project").is_err());
-        assert!(validate_vertex_path_segment("Vertex location", "us central1").is_err());
-    }
-
-    #[test]
-    fn normalizes_vertex_model_resource_names() {
-        assert_eq!(
-            normalize_vertex_model_id("models/gemini-3.1-flash-lite"),
-            "gemini-3.1-flash-lite"
-        );
-        assert_eq!(
-            normalize_vertex_model_id(
-                "projects/demo/locations/global/publishers/google/models/gemini-3.1-flash-lite"
-            ),
-            "gemini-3.1-flash-lite",
-        );
-    }
 
     #[test]
     fn builds_gemini_ai_studio_request_without_key_in_url() {
@@ -662,7 +484,7 @@ mod tests {
     #[test]
     fn returns_native_provider_execution_metadata_for_complete_gemini_output() {
         let response = gemini_response(
-            "gemini-vertex",
+            "gemini-ai-studio",
             "gemini-flash",
             "label",
             Some("chapter-labeling-result-v1"),
@@ -692,88 +514,5 @@ mod tests {
         assert_eq!(response.execution_metadata.input_tokens, Some(7));
         assert_eq!(response.execution_metadata.output_tokens, Some(5));
         assert_eq!(response.execution_metadata.reasoning_tokens, Some(2));
-    }
-    #[test]
-    #[ignore = "requires local Vertex credentials and makes one live provider request"]
-    fn live_desktop_vertex_labeling_smoke() {
-        if crate::brand_compat::environment("BOAA_DESKTOP_VERTEX_LIVE")
-            .ok()
-            .as_deref()
-            != Some("1")
-        {
-            return;
-        }
-        let credential_path = crate::brand_compat::environment(
-            "BOAA_DESKTOP_VERTEX_CREDENTIAL_PATH",
-        )
-        .unwrap_or_else(|_| {
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .parent()
-                .expect("workspace root")
-                .join("vertex env")
-                .to_string_lossy()
-                .into_owned()
-        });
-        let model_id = crate::brand_compat::environment("BOAA_DESKTOP_VERTEX_MODEL")
-            .unwrap_or_else(|_| "gemini-3.1-flash-lite".to_string());
-        let mut options = Map::new();
-        options.insert(
-            "location".to_string(),
-            Value::String(
-                crate::brand_compat::environment("BOAA_DESKTOP_VERTEX_LOCATION")
-                    .unwrap_or_else(|_| "global".to_string()),
-            ),
-        );
-        if let Ok(project) = crate::brand_compat::environment("BOAA_DESKTOP_VERTEX_PROJECT") {
-            options.insert("project".to_string(), Value::String(project));
-        }
-        let prompt = [
-            "Return only JSON that matches the schema.",
-            "Label each paragraph as dialogue or narration for a novel text viewer.",
-            "Paragraph 0: \"여긴 어디지?\"",
-            "Paragraph 1: [시스템] 낯선 방에서 눈을 떴다.",
-        ]
-        .join("\n");
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "segments": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "paragraph_index": { "type": "integer" },
-                            "label": { "type": "string" },
-                            "confidence": { "type": "number" }
-                        },
-                        "required": ["paragraph_index", "label", "confidence"]
-                    }
-                }
-            },
-            "required": ["segments"]
-        });
-
-        let text = tauri::async_runtime::block_on(async {
-            let client = native_provider_http_client(NATIVE_AI_REQUEST_TIMEOUT_SECS)
-                .expect("native provider HTTP client");
-            generate_gemini_vertex_json(
-                &client,
-                &model_id,
-                &prompt,
-                schema,
-                None,
-                &options,
-                &credential_path,
-            )
-            .await
-        })
-        .expect("desktop Vertex live smoke should return JSON text");
-        let value: Value =
-            serde_json::from_str(&text.text).expect("desktop Vertex live smoke should return JSON");
-        let segments = value
-            .get("segments")
-            .and_then(Value::as_array)
-            .expect("segments array");
-        assert!(!segments.is_empty(), "segments array should not be empty");
     }
 }

@@ -1,6 +1,6 @@
 name: Quality
 
-# Fast checks on every push and pull request. Run "Full checks" by hand for browser, Compose E2E and Windows checks.
+# Fast checks on every push and pull request. Run "Full checks" by hand for browser, Compose E2E and Android source checks.
 on:
   pull_request:
   push:

@@ -80,7 +80,6 @@ const missingNdkClang =
 
 if (missingNdkClang) {
   console.log('[APK 차단] Android NDK clang toolchain이 없습니다.');
-  console.log('- 데스크톱/웹 앱 코드 오류가 아니라 APK용 네이티브 컴파일 환경 문제입니다.');
   console.log('- Android Studio SDK Manager에서 NDK를 설치하고 ANDROID_HOME/NDK_HOME을 설정한 뒤 다시 실행하세요.');
   if (!strict)
     console.log(

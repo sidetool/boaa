@@ -50,14 +50,9 @@ function runTauriIcon(args) {
 }
 
 const tauriSourceCopy = path.join(tauriIconRoot, 'icon-source.png');
-const requiredNativeOutputs = [
-  'icon.ico',
-  'icon.icns',
-  'icon.png',
-  '32x32.png',
-  'android/mipmap-xxxhdpi/ic_launcher.png',
-  'ios/AppIcon-512@2x.png',
-].map((relativePath) => path.join(tauriIconRoot, relativePath));
+const requiredNativeOutputs = ['icon.png', 'android/mipmap-xxxhdpi/ic_launcher.png', 'ios/AppIcon-512@2x.png'].map(
+  (relativePath) => path.join(tauriIconRoot, relativePath),
+);
 const nativeIconsCurrent =
   fs.existsSync(tauriSourceCopy) &&
   fs.readFileSync(tauriSourceCopy).equals(fs.readFileSync(appIconSource)) &&
@@ -70,7 +65,12 @@ if (nativeIconsCurrent) {
   try {
     runTauriIcon([appIconSource, '--output', temporaryTauriRoot]);
     fs.mkdirSync(tauriIconRoot, { recursive: true });
-    fs.cpSync(temporaryTauriRoot, tauriIconRoot, { recursive: true, force: true });
+    for (const output of ['icon.png', 'android', 'ios']) {
+      fs.cpSync(path.join(temporaryTauriRoot, output), path.join(tauriIconRoot, output), {
+        recursive: true,
+        force: true,
+      });
+    }
     fs.copyFileSync(appIconSource, tauriSourceCopy);
   } finally {
     fs.rmSync(temporaryTauriRoot, { recursive: true, force: true });

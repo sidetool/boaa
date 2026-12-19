@@ -4,8 +4,8 @@ Candidate CI does not create a version tag, merge, publish an installable releas
 visibility. It publishes source-only releases named `server-sources-<commit>` before uploading candidate images; the update feed excludes these tags. It verifies the exact dispatch commit, builds sixteen native images,
 checks their component evidence and sources, tests the final updater in isolated
 application stacks, then uploads signed assets to an **existing draft**. Registry
-packages may be private or public; public packages remain usable for subsequent releases. The global desktop/mobile
-binary gate is unchanged and remains closed.
+packages may be private or public; public packages remain usable for subsequent releases. The separate Android
+binary release gate remains closed.
 
 ## Before starting the native matrix
 
@@ -86,7 +86,7 @@ at the same commit for transient errors as described below.
 6. Review the focused runtime changes: Debian nginx-light replaces the mixed
    Alpine/vendor nginx base; unused optional Canvas/Skia is removed from the API,
    retaining its standalone JavaScript geometry polyfill. Final-image tests must
-   prove PDF inspection/text still works. Desktop is excluded.
+   prove PDF inspection/text still works.
 
 A changed application commit requires a new candidate run and new evidence.
 Image layers are cached by component and architecture through BuildKit's GitHub

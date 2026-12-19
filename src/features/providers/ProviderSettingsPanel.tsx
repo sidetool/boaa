@@ -22,7 +22,7 @@ import {
   providerSecretDisplayLabel,
   providerSecretDraftKey,
   providerSecretStatusLabel,
-} from '../../providers/desktop-provider-catalog';
+} from '../../providers/native-provider-catalog';
 import type { RemoteProviderSettings } from '../../services/remote/remote-api-client';
 
 type ProviderScope = RemoteProviderSettings['scope'];
@@ -36,11 +36,11 @@ export interface ProviderSettingsPanelController {
   readonly secretStatuses: readonly ProviderSecretStatus[];
   readonly secretDrafts: Readonly<Record<string, string>>;
   readonly secretBusyKey?: string;
-  readonly desktopMode: boolean;
+  readonly nativeMode: boolean;
   readonly analysisRunning: boolean;
   readonly hostedTTSBusy: boolean;
-  readonly desktopLLMSampleBusyProvider?: string;
-  readonly desktopTTSSampleBusyProvider?: string;
+  readonly nativeLLMSampleBusyProvider?: string;
+  readonly nativeTTSSampleBusyProvider?: string;
   updateDraft(scope: ProviderScope, updater: DraftUpdater): void;
   updateSecretDraft(key: string, value: string): void;
   refresh(): void | Promise<unknown>;
@@ -48,8 +48,8 @@ export interface ProviderSettingsPanelController {
   saveSecret(scope: ProviderScope, providerId: string, secretName: string): void | Promise<unknown>;
   deleteSecret(scope: ProviderScope, providerId: string, secretName: string): void | Promise<unknown>;
   testSecret(scope: ProviderScope, providerId: string, secretName: string): void | Promise<unknown>;
-  runDesktopLLMSample(provider: ProviderCatalogItem, draft: ProviderSettingsDraft): void | Promise<unknown>;
-  playDesktopTTSSample(provider: ProviderCatalogItem, draft: ProviderSettingsDraft): void | Promise<unknown>;
+  runNativeLLMSample(provider: ProviderCatalogItem, draft: ProviderSettingsDraft): void | Promise<unknown>;
+  playNativeTTSSample(provider: ProviderCatalogItem, draft: ProviderSettingsDraft): void | Promise<unknown>;
 }
 
 export interface ProviderSettingsPanelProps {
@@ -323,7 +323,7 @@ export default function ProviderSettingsPanel({
           <h4>{title}</h4>
           <span>로컬 모드</span>
         </div>
-        <p className="muted">서버에 연결하거나 데스크톱 앱에서 엔진을 설정할 수 있어요.</p>
+        <p className="muted">서버에 연결하거나 Android 앱에서 엔진을 설정할 수 있어요.</p>
       </div>
     );
   }
@@ -365,9 +365,9 @@ export default function ProviderSettingsPanel({
           status.secretName === selectedSecretName,
       ) ?? selectedProvider.secretStatus)
     : undefined;
-  // Older servers and desktop builds don't report this status, so they never show the JSON upload.
+  // Older servers and native builds don't report this status, so they never show the JSON upload.
   const serviceAccountStatus =
-    scope === 'tts_synthesis' && !controller.desktopMode && SERVICE_ACCOUNT_PROVIDERS.has(selectedProvider.providerId)
+    scope === 'tts_synthesis' && !controller.nativeMode && SERVICE_ACCOUNT_PROVIDERS.has(selectedProvider.providerId)
       ? controller.secretStatuses.find(
           (status) =>
             status.scope === scope &&
@@ -622,26 +622,26 @@ export default function ProviderSettingsPanel({
       />
 
       <div className="provider-settings-actions">
-        {scope === 'llm_labeling' && controller.desktopMode && selectedProvider.kind === 'llm' && (
+        {scope === 'llm_labeling' && controller.nativeMode && selectedProvider.kind === 'llm' && (
           <button
             className="ghost-btn"
-            onClick={() => void controller.runDesktopLLMSample(selectedProvider, draft)}
+            onClick={() => void controller.runNativeLLMSample(selectedProvider, draft)}
             disabled={
               controller.analysisRunning ||
-              controller.desktopLLMSampleBusyProvider === selectedProvider.providerId ||
+              controller.nativeLLMSampleBusyProvider === selectedProvider.providerId ||
               !catalogProviderReady(selectedProvider)
             }
           >
             <Wand2 size={16} /> 샘플 요청
           </button>
         )}
-        {scope === 'tts_synthesis' && controller.desktopMode && selectedProvider.kind !== 'system_tts' && (
+        {scope === 'tts_synthesis' && controller.nativeMode && selectedProvider.kind !== 'system_tts' && (
           <button
             className="ghost-btn"
-            onClick={() => void controller.playDesktopTTSSample(selectedProvider, draft)}
+            onClick={() => void controller.playNativeTTSSample(selectedProvider, draft)}
             disabled={
               controller.hostedTTSBusy ||
-              controller.desktopTTSSampleBusyProvider === selectedProvider.providerId ||
+              controller.nativeTTSSampleBusyProvider === selectedProvider.providerId ||
               !catalogProviderReady(selectedProvider)
             }
           >

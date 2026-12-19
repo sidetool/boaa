@@ -1,5 +1,4 @@
-#[cfg(not(target_os = "android"))]
-use crate::google_service_account::read_google_service_account_credential;
+#[cfg(target_os = "android")]
 use crate::provider_http::validate_local_endpoint_url;
 #[cfg(target_os = "android")]
 use serde::Deserialize;
@@ -11,8 +10,6 @@ use tauri::{
     Manager, Runtime,
 };
 
-#[cfg(not(target_os = "android"))]
-const SECRET_SERVICE: &str = "Boaa Reader Provider Secrets";
 #[cfg(target_os = "android")]
 const ANDROID_PROVIDER_SECRET_STORE_PLUGIN: &str = "providerSecretStore";
 
@@ -71,10 +68,7 @@ fn secret_status(
     secret_name: &str,
     value: Option<String>,
 ) -> ProviderSecretStatus {
-    #[cfg(target_os = "android")]
     const SOURCE: &str = "android_secure_store";
-    #[cfg(not(target_os = "android"))]
-    const SOURCE: &str = "desktop_secure_store";
 
     let secret_name = secret_name.trim();
     let expose_value_hint = secret_name != "credential_path" && secret_name != "endpoint_url";
@@ -183,122 +177,6 @@ async fn android_delete_secret(app: &tauri::AppHandle, account: String) -> Resul
         .map_err(|error| format!("Android provider secure store delete failed: {}", error))
 }
 
-fn stored_secret(scope: &str, provider_id: &str, secret_name: &str) -> Result<String, String> {
-    let account = secret_account(scope, provider_id, secret_name)?;
-    #[cfg(target_os = "android")]
-    {
-        let _ = account;
-        return Err("Android provider secure store adapter is not implemented yet".to_string());
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        crate::credential_brand_compat::get_password(SECRET_SERVICE, &account)
-            .map_err(|_| "provider secret is not configured".to_string())
-    }
-}
-#[cfg(not(target_os = "android"))]
-#[tauri::command]
-pub(crate) fn provider_secret_set(
-    scope: String,
-    provider_id: String,
-    secret_name: String,
-    secret_value: String,
-) -> Result<ProviderSecretStatus, String> {
-    let account = secret_account(&scope, &provider_id, &secret_name)?;
-    let value = secret_value.trim().to_string();
-    if value.is_empty() {
-        return Err("provider secret value is required".to_string());
-    }
-    #[cfg(target_os = "android")]
-    {
-        let _ = account;
-        let _ = value;
-        return Err("Android provider secure store adapter is not implemented yet".to_string());
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        if secret_name == "credential_path" {
-            let _ = read_google_service_account_credential(&value)?;
-        }
-        if secret_name == "endpoint_url" {
-            let _ = validate_local_endpoint_url(&value)?;
-        }
-        let entry = keyring::Entry::new(SECRET_SERVICE, &account)
-            .map_err(|_| "provider secret store is unavailable".to_string())?;
-        entry
-            .set_password(&value)
-            .map_err(|_| "provider secret could not be saved".to_string())?;
-        Ok(secret_status(
-            &scope,
-            &provider_id,
-            &secret_name,
-            Some(value),
-        ))
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-#[tauri::command]
-pub(crate) fn provider_secret_status(
-    scope: String,
-    provider_id: String,
-    secret_name: String,
-) -> Result<ProviderSecretStatus, String> {
-    let account = secret_account(&scope, &provider_id, &secret_name)?;
-    #[cfg(target_os = "android")]
-    {
-        let _ = account;
-        return Ok(secret_status(&scope, &provider_id, &secret_name, None));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let value = crate::credential_brand_compat::get_password(SECRET_SERVICE, &account).ok();
-        Ok(secret_status(&scope, &provider_id, &secret_name, value))
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-#[tauri::command]
-pub(crate) fn provider_secret_delete(
-    scope: String,
-    provider_id: String,
-    secret_name: String,
-) -> Result<ProviderSecretStatus, String> {
-    let account = secret_account(&scope, &provider_id, &secret_name)?;
-    #[cfg(target_os = "android")]
-    {
-        let _ = account;
-        return Ok(secret_status(&scope, &provider_id, &secret_name, None));
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        crate::credential_brand_compat::delete(SECRET_SERVICE, &account)
-            .map_err(|_| "provider secret could not be removed".to_string())?;
-        Ok(secret_status(&scope, &provider_id, &secret_name, None))
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-#[tauri::command]
-pub(crate) fn provider_secret_test(
-    scope: String,
-    provider_id: String,
-    secret_name: String,
-) -> Result<ProviderSecretStatus, String> {
-    let secret_value = stored_secret(&scope, &provider_id, &secret_name)?;
-    if secret_name == "credential_path" {
-        let _ = read_google_service_account_credential(&secret_value)?;
-    }
-    if secret_name == "endpoint_url" {
-        let _ = validate_local_endpoint_url(&secret_value)?;
-    }
-    let status = secret_status(&scope, &provider_id, &secret_name, Some(secret_value));
-    if !status.configured {
-        return Err("provider secret is not configured".to_string());
-    }
-    Ok(status)
-}
-
 #[cfg(target_os = "android")]
 #[tauri::command]
 pub(crate) async fn provider_secret_set(
@@ -390,25 +268,19 @@ pub(crate) async fn provider_secret_test(
     Ok(status)
 }
 
-#[cfg(not(target_os = "android"))]
-pub(crate) async fn load_provider_secret(
-    _app: Option<&tauri::AppHandle>,
-    scope: &str,
-    provider_id: &str,
-    secret_name: &str,
-) -> Result<String, String> {
-    stored_secret(scope, provider_id, secret_name)
-}
-
-#[cfg(target_os = "android")]
 pub(crate) async fn load_provider_secret(
     app: Option<&tauri::AppHandle>,
     scope: &str,
     provider_id: &str,
     secret_name: &str,
 ) -> Result<String, String> {
-    let app = app.ok_or_else(|| "Android provider secure store is unavailable".to_string())?;
-    stored_secret_for_app(app, scope, provider_id, secret_name).await
+    #[cfg(target_os = "android")]
+    if let Some(app) = app {
+        return stored_secret_for_app(app, scope, provider_id, secret_name).await;
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, scope, provider_id, secret_name);
+    Err("Android provider secure store is unavailable".to_string())
 }
 #[cfg(target_os = "android")]
 pub(crate) fn init_android_provider_secret_store<R: Runtime>() -> TauriPlugin<R> {
@@ -423,15 +295,6 @@ pub(crate) fn init_android_provider_secret_store<R: Runtime>() -> TauriPlugin<R>
         })
         .build()
 }
-#[cfg(all(test, not(target_os = "android")))]
-pub(crate) fn stored_secret_for_test(
-    scope: &str,
-    provider_id: &str,
-    secret_name: &str,
-) -> Result<String, String> {
-    stored_secret(scope, provider_id, secret_name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,11 +305,11 @@ mod tests {
             "llm_labeling",
             "gemini-vertex",
             "credential_path",
-            Some("C:\\sensitive\\credential.json".to_string()),
+            Some("/sensitive/credential.json".to_string()),
         );
 
         assert!(status.configured);
-        assert_eq!(status.source.as_deref(), Some("desktop_secure_store"));
+        assert_eq!(status.source.as_deref(), Some("android_secure_store"));
         assert_eq!(status.last4, None);
         assert_eq!(status.fingerprint, None);
     }
@@ -461,7 +324,7 @@ mod tests {
         );
 
         assert!(status.configured);
-        assert_eq!(status.source.as_deref(), Some("desktop_secure_store"));
+        assert_eq!(status.source.as_deref(), Some("android_secure_store"));
         assert_eq!(status.last4, None);
         assert_eq!(status.fingerprint, None);
     }

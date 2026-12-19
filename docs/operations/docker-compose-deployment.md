@@ -230,7 +230,7 @@ changes after restart, and becomes unusable after owner creation. Registration p
 64 total per API process per five minutes. Keep bootstrap logs private. Status returns only `setupCodeRequired`,
 `setupCodeSource: "server-log"`, and `legacySetupCodeAccepted`, never the code; these become `false`, `null`, and `false`
 after registration. `READER_AUTH_TOKEN` remains a recovery/bearer credential and is accepted for bootstrap only while
-no owner exists, preserving older installations and the desktop app's automatic token handoff.
+no owner exists, for compatibility with older installations.
 
 `node scripts/init-env.mjs` still generates the recovery token for public Compose compatibility, but directs users
 to API logs for setup. Workers do not issue codes. Bootstrap with one API replica: each replica has its own code and
@@ -353,7 +353,7 @@ search reads, reader mutations, sync events, and cleanup. The ordinary hosted E2
 does not prove Supertonic model download/real synthesis, restart during a large PDF/archive import, the operator's outer
 nginx configuration, or a full 512 MiB backup restore. Keep those as practical checks on the target host.
 
-The Library linked-folder feature remains client-owned. A browser/Desktop/Android client scans its selected directory
+The Library linked-folder feature remains client-owned. A browser or Android client scans its selected directory
 and uploads changes. Mounting a host novel directory into the server container does not create a server-side watcher.
 
 ## Upstream local TTS references
@@ -375,7 +375,7 @@ The usage breakdown deduplicates object keys and groups current files into docum
 
 Use `pnpm build:hosted` for server-hosted web artifacts. It fixes
 `VITE_READER_BACKEND=remote` and `VITE_API_BASE_URL=/api` during compilation.
-The generic `pnpm build` is also used by local/desktop targets and must not be substituted.
+The generic `pnpm build` does not set these hosted defaults.
 Before replacing a hosted web image, run `pnpm check:hosted-startup` with Chromium installed
 (or set `BOAA_CHROMIUM_PATH`). This opens the actual built entrypoint at 390px and 820px,
 requires a same-origin authentication request and a visible login screen, and rejects

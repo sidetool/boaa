@@ -32,7 +32,7 @@ describe('ApplicationInfoSettings', () => {
           isMobileWebView: true,
           userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8)',
         }}
-        providerExecutionRuntime="desktop"
+        providerExecutionRuntime="native"
       />,
     );
 

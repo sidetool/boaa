@@ -1,6 +1,5 @@
 import { Cloud, FolderOpen } from 'lucide-react';
 import { WebGoogleAccountPanel } from '../../cloud-vault/google/WebGoogleAccountPanel';
-import { desktopGoogleSession } from '../../platform/desktop-google-session';
 import { detectPlatformRuntime } from '../../platform/runtime';
 import type { CloudVaultController } from './useCloudVaultController';
 import { CloudVaultSection } from './CloudVaultSection';
@@ -14,12 +13,7 @@ export function CloudAccountsPanel({ controller }: { readonly controller: CloudV
   if (!controller.available) return <CloudVaultSection controller={controller} showConnectionOptions={false} />;
   return (
     <>
-      {native.kind !== 'tauri-mobile' && (
-        <WebGoogleAccountPanel
-          controller={controller}
-          session={native.kind === 'tauri-desktop' ? desktopGoogleSession : undefined}
-        />
-      )}
+      {native.kind === 'browser' && <WebGoogleAccountPanel controller={controller} />}
       <section className="cloud-account-card" aria-label="Dropbox 계정과 동기화" aria-busy={busy}>
         <div className="cloud-account-heading">
           <h3>

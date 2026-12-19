@@ -21,9 +21,6 @@ import {
   createSourceAuthentication,
   type SourceTransport,
 } from '../../apps/server/src/extensions/source-authentication';
-import { startNativeExtensionHost } from './native-host';
-import { NativePackageExecution } from '../../src/platform/tauri/native-package-execution';
-import { LocalInstalledExtensions } from '../../src/extensions/packages/local-installed-extensions';
 
 const sourceId = 'org.example.catalog.source';
 const auth: SourceAuthentication = {
@@ -91,67 +88,6 @@ async function pkg() {
 }
 
 describe('installed source authentication', () => {
-  it('checks a repository through native execution and reviews before installing through the device manager', async () => {
-    const f = fixture();
-    const value = { ...manifest(), updates: { repository: 'https://catalog.example/index.json' } };
-    const original = await buildBoaaExtension({ manifest: value, source, license: 'fixture' });
-    value.extension.version = '1.0.1';
-    const candidate = await verifyBoaaExtension(
-      await buildBoaaExtension({ manifest: value, source, license: 'fixture' }),
-    );
-    const transport: SourceTransport = {
-      ...f.transport,
-      transport: async ({ url }) => ({
-        status: 200,
-        headers: {},
-        body: Readable.from([
-          url.pathname === '/index.json'
-            ? Buffer.from(
-                JSON.stringify({
-                  format: 'boaa.extension.repository',
-                  version: 1,
-                  packages: [
-                    { id: value.extension.id, version: '1.0.1', archive: './next.boaaext', sha256: candidate.digest },
-                  ],
-                }),
-              )
-            : Buffer.from(await candidate.archive.arrayBuffer()),
-        ]),
-      }),
-    };
-    const host = await startNativeExtensionHost('a'.repeat(64), 'http://127.0.0.1:5173', { vault: f.vault, transport });
-    const execution = new NativePackageExecution(
-      async <T>() => ({ endpoint: host.endpoint }) as T,
-      (input, init) =>
-        fetch(input, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${'a'.repeat(64)}` } }),
-    );
-    const store = new IndexedDbPackageInstallStore('native-repository', new IDBFactory());
-    const manager = new LocalInstalledExtensions(execution, store);
-    try {
-      const file = new File([original], 'source.boaaext');
-      await manager.install(file, await manager.inspect(file));
-      const review = await manager.checkUpdate(value.extension.id, 1);
-      expect(review?.plan.operation).toBe('update');
-      expect((await store.read(value.extension.id))?.revision).toBe(1);
-      await manager.install(review!.file, review!.plan);
-      expect((await store.read(value.extension.id))?.active?.digest).toBe(candidate.digest);
-      expect(await manager.checkUpdate(value.extension.id, 2)).toBeUndefined();
-      const saved = await manager.refreshRepository(value.updates.repository);
-      expect(saved.index?.packages[0].sha256).toBe(candidate.digest);
-      await store.close();
-      expect(await manager.listRepositories()).toHaveLength(1);
-      const selected = await manager.selectRepositoryPackage(saved.url, value.extension.id, candidate.digest);
-      expect(selected.plan.operation).toBe('unchanged');
-      await manager.removeRepository(saved.url, saved.revision);
-      expect(await manager.listRepositories()).toEqual([]);
-      expect((await store.read(value.extension.id))?.active?.digest).toBe(candidate.digest);
-    } finally {
-      manager.dispose();
-      await host.close();
-      await store.close();
-      f.cleanup();
-    }
-  });
   it('supports Basic and Bearer while isolating another source and a changed authentication recipe', async () => {
     const f = fixture();
     const p = await pkg();
@@ -360,35 +296,6 @@ describe('installed source authentication', () => {
       await rejected;
       expect(readdirSync(f.directory)).toHaveLength(0);
     } finally {
-      f.cleanup();
-    }
-  });
-
-  it('uses the real native HTTP transport, recovers preparation and restores encrypted credentials after host restart', async () => {
-    const f = fixture();
-    let host = await startNativeExtensionHost('a'.repeat(64), 'http://127.0.0.1:5173', {
-      vault: f.vault,
-      transport: f.transport,
-    });
-    const fetcher: typeof fetch = (input, init) =>
-      fetch(input, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${'a'.repeat(64)}` } });
-    const execution = new NativePackageExecution(async <T>() => ({ endpoint: host.endpoint }) as T, fetcher);
-    try {
-      const p = await pkg();
-      expect(await execution.authenticate(p, sourceId, 'epoch', save(), signal())).toMatchObject({ state: 'valid' });
-      await host.close();
-      host = await startNativeExtensionHost('a'.repeat(64), 'http://127.0.0.1:5173', {
-        vault: new EncryptedSourceCredentialVault(f.directory, f.key),
-        transport: f.transport,
-      });
-      expect(await execution.authenticate(p, sourceId, 'epoch', { action: 'status' }, signal())).toEqual({
-        state: 'saved',
-      });
-      expect(
-        (await execution.invoke(p, 'source.listWorks', { sourceId }, signal(), undefined, 'epoch')).result,
-      ).toMatchObject({ items: [{ title: '작품' }] });
-    } finally {
-      await host.close();
       f.cleanup();
     }
   });

@@ -85,13 +85,13 @@ const files = {
   rustWorkflowTestSupport: read('src-tauri/src/workflow/test_support.rs'),
   rustWorkflowRuntime: read('src-tauri/src/workflow/runtime.rs'),
   rustWorkflowBridge: read('src-tauri/src/workflow/bridge.rs'),
-  desktopAi: read('src/providers/desktop-structured-json-provider.ts'),
+  nativeAi: read('src/providers/native-structured-json-provider.ts'),
   serverAi: read('apps/server/src/providers/server-structured-json-provider.ts'),
   workflowPlan: read('src/providers/book-ai-workflow-plan.ts'),
   nativeWorkflowContracts: read('src/features/ai/native-workflow/contracts.ts'),
   nativeWorkflowManifest: read('src/features/ai/native-workflow/manifest.ts'),
   labelingContract: read('src/providers/chapter-labeling-contract.ts'),
-  desktopTts: read('src/providers/desktop-tts-provider.ts'),
+  nativeTts: read('src/providers/native-tts-provider.ts'),
   ttsRenderSpec: read('src/providers/tts-render-spec.ts'),
   ttsCacheGateway: read('src/features/tts/tts-cache-gateway.ts'),
   nativeTtsCacheGateway: read('src/platform/tauri/native-tts-cache-gateway.ts'),
@@ -104,28 +104,28 @@ function check(name, passed, detail) {
   checks.push({ name, passed, detail });
 }
 
-const aiTsFields = typescriptInterfaceFields(files.desktopAi, 'DesktopStructuredJsonGenerateInput').filter(
+const aiTsFields = typescriptInterfaceFields(files.nativeAi, 'NativeStructuredJsonGenerateInput').filter(
   (field) => field !== 'generationPolicy',
 );
-const aiRustFields = rustStructFields(files.rustAiContract, 'DesktopStructuredJsonRequest');
+const aiRustFields = rustStructFields(files.rustAiContract, 'NativeStructuredJsonRequest');
 check(
-  'desktop structured JSON transport DTO field parity',
+  'native structured JSON transport DTO field parity',
   sameFields(aiTsFields, aiRustFields),
   `TypeScript=${aiTsFields.join(',')} Rust=${aiRustFields.join(',')}`,
 );
 
-const ttsTsFields = typescriptInterfaceFields(files.desktopTts, 'DesktopTTSSynthesisInput');
-const ttsRustFields = rustStructFields(files.rustTtsContract, 'DesktopTTSSynthesisRequest');
+const ttsTsFields = typescriptInterfaceFields(files.nativeTts, 'NativeTTSSynthesisInput');
+const ttsRustFields = rustStructFields(files.rustTtsContract, 'NativeTTSSynthesisRequest');
 check(
-  'desktop TTS request DTO field parity',
+  'native TTS request DTO field parity',
   sameFields(ttsTsFields, ttsRustFields),
   `TypeScript=${ttsTsFields.join(',')} Rust=${ttsRustFields.join(',')}`,
 );
 
-const ttsResultTsFields = typescriptInterfaceFields(files.desktopTts, 'DesktopTTSSynthesisCommandResult');
-const ttsResultRustFields = rustStructFields(files.rustTtsContract, 'DesktopTTSSynthesisResult');
+const ttsResultTsFields = typescriptInterfaceFields(files.nativeTts, 'NativeTTSSynthesisCommandResult');
+const ttsResultRustFields = rustStructFields(files.rustTtsContract, 'NativeTTSSynthesisResult');
 check(
-  'desktop TTS result DTO field parity',
+  'native TTS result DTO field parity',
   sameFields(ttsResultTsFields, ttsResultRustFields),
   `TypeScript=${ttsResultTsFields.join(',')} Rust=${ttsResultRustFields.join(',')}`,
 );
@@ -137,8 +137,8 @@ const canonicalRequestBuilders = [
   'buildCharacterGraphMergeRequest',
 ];
 check(
-  'desktop/server AI adapters share canonical labeling and graph request builders',
-  canonicalRequestBuilders.every((name) => files.desktopAi.includes(`${name}(`) && files.serverAi.includes(`${name}(`)),
+  'native/server AI adapters share canonical labeling and graph request builders',
+  canonicalRequestBuilders.every((name) => files.nativeAi.includes(`${name}(`) && files.serverAi.includes(`${name}(`)),
   `required builders: ${canonicalRequestBuilders.join(', ')}`,
 );
 check(
@@ -149,9 +149,9 @@ check(
     ['CharacterGraphBootstrap', 'CharacterGraphMerge', 'ChapterLabeling', 'TtsReadyPreparation'].every((stage) =>
       files.rustWorkflowContract.includes(stage),
     ) &&
-    files.rustWorkflowContract.includes('request: Option<DesktopStructuredJsonRequest>') &&
+    files.rustWorkflowContract.includes('request: Option<NativeStructuredJsonRequest>') &&
     files.rustWorkflowContract.includes('NativeBookWorkflowMaterializeRequest') &&
-    files.rustWorkflowRuntime.includes('desktop_ai_generate_json_impl(Some(app), claim.request.clone())'),
+    files.rustWorkflowRuntime.includes('native_ai_generate_json_impl(Some(app), claim.request.clone())'),
   'TypeScript owns planning/prompt policy; Rust persists and executes the existing provider-neutral request DTO',
 );
 const workflowSubmitTsFields = typescriptInterfaceFields(

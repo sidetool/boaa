@@ -1,13 +1,9 @@
-import { useContext, type ReactNode } from 'react';
-import { EmbeddedAccessContext } from '../../platform/embedded-access-context';
-import { DesktopServerSelectionSettings } from '../../platform/DesktopServerChoice';
+import type { ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 
 export function SyncSettings({ openSync, children }: { readonly openSync: () => void; readonly children?: ReactNode }) {
-  const embedded = useContext(EmbeddedAccessContext);
   return (
     <div className="reader-settings-destination-sections">
-      {embedded && <DesktopServerSelectionSettings />}
       {children ?? (
         <section className="settings-section-card reader-settings-destination-card">
           <div className="settings-section-heading">

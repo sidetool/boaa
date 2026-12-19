@@ -10,7 +10,7 @@
 | ----------------------------------- | ------: | ------: | ------------------------------------------------------------------------------------------------------- |
 | 기본 Vitest 발견 파일               |   1,004 |     965 | 잘못 섞인 `node:test` 39개 제거. 38개는 별도 실행기로 유지하고 사용하지 않는 selector 테스트 1개만 삭제 |
 | Quality CI의 Vitest 파일            |     520 |     520 | 발견 파일 집합을 비교하여 추가·누락 없음 확인                                                           |
-| 남은 `node:test`의 `.test.mjs` 파일 |      39 |      38 | 아래 실행 경로에 38개 모두 대응                                                                         |
+| 남은 `node:test`의 `.test.mjs` 파일 |      39 |      38 | 당시 실행 경로에 38개 모두 대응                                                                         |
 | 수동 Full checks 실질 작업/단계     |  5 / 47 |  5 / 47 | 사용하지 않는 변경 범위 선택 작업만 제거                                                                |
 
 기본 `vitest run`은 Node 실행기용 파일까지 읽었다. 실제로 Node 테스트가 성공한 뒤 Vitest가 `No test suite found`로 실패하는 것을 재현했다. 브라우저·패키지 빌드 검사가 기본 단위 테스트 발견에 섞여 있어 개발 환경에 따라 불필요한 실패와 작업이 생길 수 있었다. 이제 TypeScript 테스트와 실제 Vitest를 사용하는 `scripts/performance/*.test.mjs`만 발견한다.
@@ -40,7 +40,7 @@
 새 테스트 파일이다. 복구 큐의 오래된 응답·초기 실패 후 재시도, 계정 전환, 업로드 저장 후 갱신 실패,
 ETag·본문 버전 충돌 검증을 유지한다. 자동 Quality에 빠져 있던 관련 파일도 명시 필터로 연결했다.
 합집합 실행 방식은 유지하므로 중첩 필터가 같은 파일을 여러 번 실행하지 않는다.
-현재 Quality는 532개 파일을 선택한다. 옛 원본 파일 UI의 개별 필터는 제거했고 현재 테스트는
+당시 Quality는 532개 파일을 선택했다. 옛 원본 파일 UI의 개별 필터는 제거했고 현재 테스트는
 기존 `src/ui-next` 디렉터리 선택에 포함된다. 리더 viewport의 옛 콜백 인자 개수 assertion도
 불필요한 optional 인자 표기에 결합되지 않도록 실제 복원 페이지 요청 검증으로 바꿨다.
 
@@ -56,7 +56,7 @@ assertion과 기본 시간 제한을 유지한다. 생산 런타임의 실행/�
 지연을 관측했다. 제한 확대나 자동 재시도로 가리지 않으며 최종 결과와 범위는 감사 보고서를 따른다.
 
 구체적인 구현 검증 결과와 미검증 범위는 [유지보수 감사](2026-10-25-maintainability-audit.md)의
-후속 적용 현황을 따른다. 아래 최초 정리의 520개와 현재 선택 파일 수를 혼동하지 않는다.
+후속 적용 현황을 따른다. 현재 선택 파일은 아래 `--list`로 확인한다.
 
 ## 실행 경로
 
@@ -72,14 +72,15 @@ Node 22.23.2/pnpm 11.7.0의 깨끗한 offline frozen install과 새 의존성의
 | 특정 동작 회귀                                              | `pnpm exec vitest run <파일 또는 디렉터리> --maxWorkers=2`                                                                                                                                            |
 | 자동 Quality와 같은 Vitest 합집합                          | `node scripts/ci/quality-tests.mjs`; 현재 파일 수와 목록은 `--list`로 확인                                                                                                                            |
 | 기본 Vitest 전체 + 도구 + 확장 런타임                       | `pnpm test`                                                                                                                                                                                           |
-| CI 참조·환경 초기화·설정 코드·공개 경계·내장 서버 공유/터널 | `pnpm test:tooling` — 6개 Node 파일                                                                                                                                                                   |
+| CI 참조·환경 초기화·설정 코드·공개 경계 | `pnpm test:tooling` |
 | 릴리스 도구 + APK worker + runtime-components               | `node --test --test-concurrency=2 scripts/release/*.test.mjs services/apk-worker/*.test.mjs services/runtime-components/runtime.test.mjs` — 18개 Node 파일                                            |
 | 확장 SDK/CLI 빌드                                           | `pnpm test:extension-sdk`, `pnpm test:extension-cli` — 2개 Node 파일                                                                                                                                  |
 | text-source companion                                       | `services/text-source-server`에서 `npm test` — 8개 Node 파일, 해당 서비스 의존성 필요                                                                                                                 |
-| 리더 CSP·폰트·선택 브라우저 검사                            | `node --test --test-concurrency=1 scripts/desktop/source-cover-csp.test.mjs scripts/desktop/user-font-csp.test.mjs scripts/desktop/reader-selection.test.mjs` — 3개 Node 파일, Full checks에서도 실행 |
-| 자동 읽기 오버레이 브라우저 검사                            | `node --test scripts/desktop/auto-reading-overlay.test.mjs` — 1개 Node 파일, Chromium 필요                                                                                                            |
-| 확장 QuickJS 런타임                                         | `pnpm test:extension-runtime` — `.check.mjs`, 위 38개에 미포함                                                                                                                                        |
-| 브라우저·Compose·Windows 종합                               | GitHub Actions `Full checks` 수동 실행                                                                                                                                                                |
+| 리더 선택 브라우저 검사 | `node --test scripts/browser/reader-selection.test.mjs` |
+| 자동 읽기 오버레이 브라우저 검사 | `node --test scripts/browser/auto-reading-overlay.test.mjs` — Chromium 필요 |
+| 확장 QuickJS 런타임 | `pnpm test:extension-runtime` |
+| 브라우저·Compose 종합 | GitHub Actions `Full checks` 수동 실행 |
+| Android | [빌드 가이드](../platforms/native-build-guide-ko.md)의 준비 상태와 Rust 검사 |
 
 Python/runtime 및 릴리스 검사는 각각 `python3 -m unittest discover -s services/runtime-components -p 'test_*.py'`, `python3 -m unittest discover -s scripts/release -p 'test_*.py'`로 유지한다. Rust와 실제 브라우저 검사는 기존 개별 명령과 워크플로를 유지한다.
 

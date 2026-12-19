@@ -21,8 +21,8 @@ export const useProductPlugins = () => useContext(Context);
 export function PlatformPluginProvider({ runtime, children }: { runtime: ReaderRuntime; children: ReactNode }) {
   const account = useOptionalSelfHostAuth()?.account;
   const owner = useMemo(
-    () => ({ account, apiBaseUrl: runtime.apiBaseUrl, mode: runtime.mode, managedByDesktop: runtime.managedByDesktop }),
-    [account, runtime.apiBaseUrl, runtime.mode, runtime.managedByDesktop],
+    () => ({ account, apiBaseUrl: runtime.apiBaseUrl, mode: runtime.mode }),
+    [account, runtime.apiBaseUrl, runtime.mode],
   );
   const [state, setState] = useState<{
     session?: ProductPluginSession;
@@ -107,7 +107,7 @@ export function PlatformPluginProvider({ runtime, children }: { runtime: ReaderR
     };
     const start = async () => {
       setState({ message: '플러그인 환경 확인 중' });
-      if (!account || runtime.mode !== 'remote' || runtime.managedByDesktop) {
+      if (!account || runtime.mode !== 'remote') {
         fail('플러그인은 서버에 로그인한 브라우저에서 사용할 수 있습니다.');
         return;
       }
@@ -168,7 +168,7 @@ export function PlatformPluginProvider({ runtime, children }: { runtime: ReaderR
       window.removeEventListener('pagehide', pagehide);
       window.removeEventListener('pageshow', pageshow);
     };
-  }, [runtime.apiBaseUrl, runtime.mode, runtime.managedByDesktop, account, owner, attempt, runtime.session]);
+  }, [runtime.apiBaseUrl, runtime.mode, account, owner, attempt, runtime.session]);
   return (
     <Context.Provider
       value={{

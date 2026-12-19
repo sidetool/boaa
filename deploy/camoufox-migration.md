@@ -17,8 +17,7 @@ with a bounded cancellable queue shared by API and metadata callers. Text-source
 browser transport also shuts down when its active batch finishes; collector
 background requests close their browser, while an interactive login stays open
 until the user finishes or closes it.
-The native app's WebView2 user interface and development UI test browsers are
-separate from source execution.
+Development UI test browsers are separate from source execution.
 
 ## Build and verification
 
@@ -37,8 +36,7 @@ Run the Python metadata bridge smoke test against the same browser image.
 For the collector, verify password input, popup lifecycle, saved session recovery
 and session deletion. For the text transport, verify raw bytes, compressed and
 declared response limits, redirects, queue limits and aborts. Test the final
-Windows sidecar and native arm64 images on their own platforms before publishing
-those artifacts. A Linux build does not certify a Windows executable.
+arm64 images on their native platform before publishing them.
 
 Keep site-specific fixtures and live-source reports outside the repository and
 Docker context. Verify their list, search, detail, chapters, content and covers
@@ -93,7 +91,7 @@ The browser image's reported Docker size was 1,740,104,188 bytes, compared with
 reduce this artifact's size. Preserve the official font bundle until a smaller
 configuration has its own fingerprint and compatibility verification.
 
-These checks do not certify Windows, arm64, every installed source or a production
+These checks do not certify arm64, every installed source or a production
 rollout. Public binary publication still requires final-image component/source
 evidence and the platform checks above.
 

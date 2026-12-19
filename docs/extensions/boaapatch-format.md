@@ -1,6 +1,6 @@
 # `.boaaext` format and installation foundation
 
-Status: shared format/installer and Hosted API/UI implemented; native execution packaging remains (2026-09-12).
+Scope: shared package format, installer and Hosted API/UI.
 
 `packages/extension-contracts/package-manifest.ts` defines package v1 separately from the existing integer extension
 API v1. Initial packages may describe source/enrichment contributions only. Reserved BOAA IDs, foreign contribution
@@ -29,8 +29,7 @@ review. Removal keeps a revision tombstone and publisher pin to fence stale inst
 Rollback retains the preceding archive/manifest/settings. No Library record, source link or downloaded chapter is deleted.
 
 `IndexedDbPackageInstallStore` uses a separate host-owned `boaa.extension-packages.v1` database and readwrite CAS
-transaction for records and archive Blobs. This reuses the existing local-first storage boundary instead of adding a second
-desktop SQL/file installer. Guest code has no IndexedDB access. Hosted implements the same port with PostgreSQL.
+transaction for records and archive Blobs. Guest code has no IndexedDB access. Hosted implements the same port with PostgreSQL.
 Application backup does not automatically include this separate database.
 
 Hosted now has `PostgresPackageInstallStore` and migration 0046, scoped by the host's owner ID. The same atomic CAS
@@ -40,10 +39,9 @@ secrets are added to ordinary reader settings, synchronization or library backup
 the owner of the shared library; no user ID will be accepted from package metadata or request JSON.
 
 Generation cancellation and the source registry adapter are connected to the authenticated Hosted API and installation
-UI. Windows device installation now shares the installer and source adapter with a bundled native runtime.
+UI.
 Non-secret source storage is separately scoped and commits without changing installation revisions. Hosted migration
-0047 and extension IndexedDB v2 preserve installed archives. Source authentication, package settings migration and
-installed Windows/WebView2 validation remain.
+0047 and extension IndexedDB v2 preserve installed archives. Package settings migration remains.
 See [installation and runtime guidance](source-development.md).
 
 Validation: 32 focused tests cover the contract, hashes/signatures, archive boundaries, persistence, install/update failure,

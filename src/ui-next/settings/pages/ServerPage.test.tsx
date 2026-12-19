@@ -525,7 +525,6 @@ it('offers server management only for server-hosted web pages', () => {
       ...extra,
     }) as unknown as AppRuntime;
   expect(serverManagementApi(runtime('browser'))).toBe(remoteApiClient);
-  expect(serverManagementApi(runtime('tauri-desktop'))).toBeUndefined();
   expect(serverManagementApi(runtime('browser', { product: { kind: 'local-static' } }))).toBeUndefined();
   expect(
     serverManagementApi({

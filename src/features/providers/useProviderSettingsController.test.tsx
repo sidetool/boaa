@@ -17,8 +17,7 @@ describe('provider settings controller', () => {
   it('keeps plain browser mode unavailable without exposing a secret draft', () => {
     let snapshot: ReturnType<typeof useProviderSettingsController> | undefined;
     const input: ProviderSettingsControllerInput = {
-      desktopMode: false,
-      platformKind: 'browser',
+      nativeMode: false,
       analysisRunning: false,
       ttsPlaybackBusy: false,
       notify: vi.fn(),
@@ -49,8 +48,7 @@ describe('provider settings controller', () => {
     } as unknown as RemoteApiClient;
     let input: ProviderSettingsControllerInput = {
       apiClient,
-      desktopMode: false,
-      platformKind: 'browser',
+      nativeMode: false,
       analysisRunning: false,
       ttsPlaybackBusy: false,
       notify,

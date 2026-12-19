@@ -6,7 +6,7 @@ export type SelfHostCapability = keyof SelfHostAuthenticatedContext['capabilitie
 
 /**
  * What the signed-in self-host account may manage. Outside a self-host account session (local library,
- * desktop, older servers without capabilities) nothing is restricted. The server stays authoritative; this
+ * mobile, older servers without capabilities) nothing is restricted. The server stays authoritative; this
  * only decides what the UI offers.
  */
 export function useSelfHostCapability(capability: SelfHostCapability): boolean {

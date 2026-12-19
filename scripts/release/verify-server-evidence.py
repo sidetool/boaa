@@ -1,4 +1,4 @@
-"""Fail-closed artifact gate for the hosted images; desktop/mobile gate is unchanged."""
+"""Fail-closed artifact gate for the hosted images. The mobile gate is independent."""
 import argparse
 import hashlib
 import json
@@ -151,7 +151,7 @@ def main():
     artifacts = {f.name: {'sha256': sha(f), 'bytes': f.stat().st_size} for f in sorted(a.directory.iterdir())
                  if f.is_file() and f.name not in ('server-evidence.json', 'server-evidence.json.sig')}
     (a.directory / 'server-evidence.json').write_text(json.dumps({
-        'format': 1, 'scope': 'hosted server images only; desktop and mobile binary gates remain closed',
+        'format': 1, 'scope': 'hosted server images only. The mobile binary gate remains closed',
         'commit': commit, 'images': rows, 'artifacts': artifacts,
         'sourceInstructions': 'third_party/server-sources.md in boaa-server-sources.tar.gz and /licenses in images (web: /licenses/)',
         'decisions': 'Every final Syft component has a retained notice mapping and license evidence; all Debian binary versions have corresponding source packages. Additional compiled libraries are mapped by pinned source and supplemental evidence inventories.',

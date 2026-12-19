@@ -5,7 +5,6 @@ import { ExtensionEnablementStore } from './extensions/extension-enablement-stor
 import { PlatformPluginProvider } from './extensions/platform/PlatformPluginProvider';
 import React, { useEffect, useState, useRef } from 'react';
 import type { SelfHostSession } from './features/auth/self-host-session';
-import { EmbeddedServerGate, type EmbeddedServerConnection } from './platform/EmbeddedServerGate';
 import { createReaderRuntime } from './repositories/reader-runtime';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -14,11 +13,7 @@ import { createAppExtensionRuntime } from './extensions/app-extension-runtime';
 import { RuntimeProvider } from './app/runtime/RuntimeProvider';
 import { initializeAppCredentialStore } from './platform/secure-credentials';
 import { SelfHostAccountGate } from './features/auth/SelfHostAccountGate';
-import { DesktopWindowShell } from './platform/DesktopWindowFrame';
-import { DesktopRemoteHome, DesktopServerChoice } from './platform/DesktopServerChoice';
-import { readDesktopServerSelection, type DesktopServerSelection } from './platform/desktop-server-selection';
 import { detectPlatformRuntime } from './platform/runtime';
-import { desktopGoogleSession } from './platform/desktop-google-session';
 import { createPlatformWebNovelMetadataCollector } from './platform/webnovel-metadata-collector';
 
 import './reader-styles';
@@ -65,17 +60,7 @@ export function AuthenticatedApplication({ session }: { session: SelfHostSession
 
 export async function startLocalApp(): Promise<void> {
   const platformRuntime = detectPlatformRuntime();
-  const embedded = platformRuntime.kind === 'tauri-desktop' && import.meta.env.VITE_DESKTOP_EMBEDDED_SERVER === 'true';
-  let desktopSelection: DesktopServerSelection | undefined;
-  let selectionError: string | undefined;
-  if (embedded) {
-    try {
-      desktopSelection = readDesktopServerSelection(window.localStorage);
-    } catch (error) {
-      selectionError = String(error instanceof Error ? error.message : error);
-    }
-  }
-  if (platformRuntime.hasTauri && (!embedded || desktopSelection?.mode === 'embedded')) {
+  if (platformRuntime.hasTauri) {
     try {
       await initializeAppCredentialStore();
     } catch (error) {
@@ -113,55 +98,22 @@ export async function startLocalApp(): Promise<void> {
       },
     ];
   }
-  const renderReader = (connection?: EmbeddedServerConnection) => {
-    const runtime = createAppRuntime({
-      readerRuntimeFactory: connection
-        ? () =>
-            createReaderRuntime({
-              mode: 'remote',
-              apiBaseUrl: `${connection.url}/api`,
-              getAuthToken: () => connection.authToken,
-              managedByDesktop: true,
-            })
-        : undefined,
-      extensionRuntimeFactory: () =>
-        createAppExtensionRuntime({
-          additionalTrustedRegistrations,
-          webNovelMetadataCollector: createPlatformWebNovelMetadataCollector(
-            platformRuntime,
-            connection ? { apiBaseUrl: `${connection.url}/api`, getAuthToken: () => connection.authToken } : undefined,
-          ),
-        }),
-    });
-
-    if (platformRuntime.kind === 'tauri-desktop') void desktopGoogleSession.restore();
-
-    return (
-      <RuntimeProvider runtime={runtime}>
-        <DesktopWindowShell>
-          <SelfHostAccountGate runtime={runtime.readerRuntime}>
-            <PlatformPluginProvider runtime={runtime.readerRuntime}>
-              <App />
-            </PlatformPluginProvider>
-          </SelfHostAccountGate>
-        </DesktopWindowShell>
-      </RuntimeProvider>
-    );
-  };
+  const runtime = createAppRuntime({
+    extensionRuntimeFactory: () =>
+      createAppExtensionRuntime({
+        additionalTrustedRegistrations,
+        webNovelMetadataCollector: createPlatformWebNovelMetadataCollector(),
+      }),
+  });
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
-      {embedded ? (
-        desktopSelection?.mode === 'embedded' ? (
-          <>
-            <EmbeddedServerGate>{renderReader}</EmbeddedServerGate>
-            <DesktopServerChoice current={desktopSelection} />
-          </>
-        ) : (
-          <DesktopRemoteHome selection={desktopSelection} configurationError={selectionError} />
-        )
-      ) : (
-        renderReader()
-      )}
+      <RuntimeProvider runtime={runtime}>
+        <SelfHostAccountGate runtime={runtime.readerRuntime}>
+          <PlatformPluginProvider runtime={runtime.readerRuntime}>
+            <App />
+          </PlatformPluginProvider>
+        </SelfHostAccountGate>
+      </RuntimeProvider>
     </React.StrictMode>,
   );
 }

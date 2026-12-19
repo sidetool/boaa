@@ -1,5 +1,5 @@
-import type { DesktopTTSSynthesisCommandResult, DesktopTTSSynthesisInput } from '../../providers/desktop-tts-provider';
-import { desktopTTSSynthesisResultFromCommand } from '../../providers/desktop-tts-provider';
+import type { NativeTTSSynthesisCommandResult, NativeTTSSynthesisInput } from '../../providers/native-tts-provider';
+import { nativeTTSSynthesisResultFromCommand } from '../../providers/native-tts-provider';
 import { ttsRenderSpecIdentity } from '../../providers/tts-render-spec';
 import type {
   TTSCacheGateway,
@@ -18,10 +18,10 @@ interface NativeTTSCacheRenderCommandResult {
   readonly renderSpecHash: string;
   readonly contentRevision: string;
   readonly cacheHit: boolean;
-  readonly synthesis: DesktopTTSSynthesisCommandResult;
+  readonly synthesis: NativeTTSSynthesisCommandResult;
 }
 
-function synthesisRequest(input: DesktopTTSSynthesisInput): Record<string, unknown> {
+function synthesisRequest(input: NativeTTSSynthesisInput): Record<string, unknown> {
   return {
     providerId: input.providerId,
     modelId: input.modelId,
@@ -64,7 +64,7 @@ export class TauriNativeTTSCacheGateway implements TTSCacheGateway {
       signal.throwIfAborted();
       return {
         ...result,
-        synthesis: desktopTTSSynthesisResultFromCommand(result.synthesis),
+        synthesis: nativeTTSSynthesisResultFromCommand(result.synthesis),
       };
     } finally {
       signal.removeEventListener('abort', cancel);

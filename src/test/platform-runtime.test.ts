@@ -14,39 +14,35 @@ describe('platform runtime detection', () => {
     ).toBe('browser');
   });
 
-  it('enables secure local provider controls only for Tauri desktop shells', () => {
-    const runtime = detectPlatformRuntime({
-      __TAURI_INTERNALS__: {},
-      navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-    });
-
-    expect(runtime).toMatchObject({
-      kind: 'tauri-desktop',
-      hasTauri: true,
-      isMobileWebView: false,
-    });
+  it('keeps non-mobile WebViews on the web app even with an injected bridge', () => {
+    expect(
+      detectPlatformRuntime({
+        __TAURI_INTERNALS__: {},
+        navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+      }),
+    ).toMatchObject({ kind: 'browser', hasTauri: false, isMobileWebView: false });
   });
 
   it('recognizes the public Tauri v2 release flag', () => {
     const runtime = detectPlatformRuntime({
       isTauri: true,
-      navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+      navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 15)' },
     });
 
     expect(runtime).toMatchObject({
-      kind: 'tauri-desktop',
+      kind: 'tauri-mobile',
       hasTauri: true,
-      isMobileWebView: false,
+      isMobileWebView: true,
     });
   });
 
   it('recognizes the packaged Tauri production origin', () => {
     const runtime = detectPlatformRuntime({
       location: { hostname: 'tauri.localhost', protocol: 'http:' },
-      navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+      navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 15)' },
     });
 
-    expect(runtime).toMatchObject({ kind: 'tauri-desktop', hasTauri: true });
+    expect(runtime).toMatchObject({ kind: 'tauri-mobile', hasTauri: true });
   });
 
   it('treats external server pages as web pages even when the Tauri bridge is injected', () => {
@@ -54,19 +50,19 @@ describe('platform runtime detection', () => {
       detectPlatformRuntime({
         __TAURI_INTERNALS__: {},
         location: { hostname: 'reader.example', protocol: 'https:' },
-        navigator: { userAgent: 'Windows NT 10.0' },
+        navigator: { userAgent: 'Android 15' },
       }),
     ).toMatchObject({ kind: 'browser', hasTauri: false });
     expect(
       detectPlatformRuntime({
         __TAURI_INTERNALS__: {},
         location: { hostname: '127.0.0.1', protocol: 'http:', port: '48888' },
-        navigator: { userAgent: 'Windows NT 10.0' },
+        navigator: { userAgent: 'Android 15' },
       }),
     ).toMatchObject({ kind: 'browser', hasTauri: false });
   });
 
-  it('does not treat Android Tauri WebView as the desktop secure-store runtime', () => {
+  it('recognizes Android Tauri WebView', () => {
     const runtime = detectPlatformRuntime({
       __TAURI__: {},
       navigator: {
@@ -81,7 +77,7 @@ describe('platform runtime detection', () => {
     });
   });
 
-  it('does not treat iPad Tauri WebView as the desktop secure-store runtime', () => {
+  it('recognizes iPad Tauri WebView', () => {
     expect(
       detectPlatformRuntime({
         __TAURI_INTERNALS__: {},
@@ -123,26 +119,6 @@ describe('provider execution runtime selection', () => {
     ).toBe('server');
   });
 
-  it('uses native secure-store providers only when no server provider client exists', () => {
-    expect(
-      resolveProviderExecutionRuntime({
-        backendMode: 'local',
-        platformKind: 'tauri-desktop',
-        hasRemoteApiClient: false,
-        hasSyncApiClient: false,
-      }),
-    ).toBe('desktop');
-
-    expect(
-      resolveProviderExecutionRuntime({
-        backendMode: 'local',
-        platformKind: 'tauri-desktop',
-        hasRemoteApiClient: false,
-        hasSyncApiClient: true,
-      }),
-    ).toBe('server');
-  });
-
   it('uses the Android secure-store provider runtime for Tauri mobile without a server', () => {
     expect(
       resolveProviderExecutionRuntime({
@@ -151,7 +127,7 @@ describe('provider execution runtime selection', () => {
         hasRemoteApiClient: false,
         hasSyncApiClient: false,
       }),
-    ).toBe('desktop');
+    ).toBe('native');
   });
 
   it('does not expose direct local cloud provider controls in plain browser without a server', () => {

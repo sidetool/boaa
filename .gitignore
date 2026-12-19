@@ -9,9 +9,8 @@ apps/server/dist/
 
 # Native build output
 src-tauri/target/
-src-tauri/portable-payload.zip
-src-tauri/webview2-fixed.cab
-release/Boaa.exe
+src-tauri/*.zip
+src-tauri/*.cab
 
 # Local runtime/cache files
 .DS_Store
@@ -91,7 +90,6 @@ docs/design/ui-redesign-prototype/
 docs/design/ui-redesign-references/
 
 # Legacy local data stays excluded during the BOAA transition.
-release/Moya.exe
 .noveldesk-lab/
 
 .vite-dev.config.mjs

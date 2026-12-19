@@ -1,6 +1,6 @@
-use super::command_contract::{DesktopTTSSynthesisResult, DesktopTTSVoice};
+use super::command_contract::{NativeTTSSynthesisResult, NativeTTSVoice};
 use super::provider::{
-    clamp_f64, content_type_for_openai_format, desktop_tts_result, normalize_tts_format,
+    clamp_f64, content_type_for_openai_format, native_tts_result, normalize_tts_format,
     retry_after_error_suffix, TtsBodyRequest,
 };
 use crate::provider_http::{
@@ -15,7 +15,7 @@ pub(super) async fn synthesize_local_endpoint_tts(
     endpoint_url: &str,
     model_id: Option<String>,
     request: &TtsBodyRequest<'_>,
-) -> Result<DesktopTTSSynthesisResult, String> {
+) -> Result<NativeTTSSynthesisResult, String> {
     let body = local_endpoint_tts_body(model_id.as_deref(), request);
     let fallback_format = body
         .get("format")
@@ -26,7 +26,7 @@ pub(super) async fn synthesize_local_endpoint_tts(
         content_type_for_openai_format(normalize_tts_format(Some(&fallback_format)));
     let (bytes, content_type, request_id) =
         post_local_endpoint_audio(client, endpoint_url, body, fallback_content_type).await?;
-    Ok(desktop_tts_result(
+    Ok(native_tts_result(
         "local-endpoint",
         model_id,
         bytes,
@@ -38,7 +38,7 @@ pub(super) async fn synthesize_local_endpoint_tts(
 pub(super) async fn fetch_local_endpoint_voices(
     client: &reqwest::Client,
     endpoint_url: &str,
-) -> Result<Vec<DesktopTTSVoice>, String> {
+) -> Result<Vec<NativeTTSVoice>, String> {
     let voices_url = local_endpoint_voices_url(endpoint_url)?;
     let response = client
         .get(voices_url)
@@ -146,7 +146,7 @@ fn local_endpoint_voice_field(voice: &Value, keys: &[&str]) -> Option<String> {
     })
 }
 
-fn parse_local_endpoint_voices(value: &Value) -> Vec<DesktopTTSVoice> {
+fn parse_local_endpoint_voices(value: &Value) -> Vec<NativeTTSVoice> {
     let voices = value
         .as_array()
         .cloned()
@@ -160,7 +160,7 @@ fn parse_local_endpoint_voices(value: &Value) -> Vec<DesktopTTSVoice> {
                 local_endpoint_voice_field(&voice, &["label", "name"]).unwrap_or(id.clone());
             let lang = local_endpoint_voice_field(&voice, &["lang", "language"])
                 .unwrap_or_else(|| "und".to_string());
-            Some(DesktopTTSVoice { id, label, lang })
+            Some(NativeTTSVoice { id, label, lang })
         })
         .collect()
 }

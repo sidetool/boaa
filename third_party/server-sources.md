@@ -23,8 +23,7 @@ copy and verifies the same manifest SHA-256.
   scripts. The archived upstream sources include the patches applied by that recipe.
 - Linux sharp/libvips: sharp-libvips 1.2.4, libvips 8.17.3 and the dependencies,
   patches and Rust crates pinned by its POSIX recipe and librsvg Cargo.lock.
-  The build recipe is included. Windows-only source/binary distribution remains
-  outside this server release's validation scope.
+  The build recipe is included.
 
 Rebuild the WASM libraries with their upstream recipes, replace the separate WASM
 assets/package output, then rebuild BOAA with `pnpm install --frozen-lockfile` and
@@ -39,7 +38,7 @@ not prevent rebuilding or running modified images with your own Compose installa
 Keep upstream notices with modified versions. No byte-for-byte reproduction claim is
 made for upstream prebuilt npm libraries.
 
-The general desktop/Android binary release gate remains separate. Server release
+The Android binary release gate remains separate. Server release
 validation also requires the inventory, notices and native execution evidence for
 **each final image digest and architecture**; this source archive alone is not that
 validation.
@@ -105,7 +104,7 @@ Candidate workflows require no version Git tag and do not change registry packag
 visibility. The final evidence manifest is signed only after all sixteen final image
 decisions and both native integration runs pass. A candidate/draft is not a
 published release or a claim of legal approval. The separate global binary
-license gate remains closed for desktop/mobile and other excluded artifacts.
+license gate remains closed for Android and other excluded artifacts.
 
 `server-shaded-components.json` separately inventories the Android dx 30.0.3 and
 patched ASM 9.10.1 classes inside d2j-external 2.4.37. The final collector compares

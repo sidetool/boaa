@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
-import { setTimeout as delay } from 'node:timers/promises';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { examplePackageManifest } from '../../src/test/extension-package-fixture';
@@ -14,8 +13,6 @@ import { materializeSourceContent } from '../../apps/server/src/extensions/sourc
 import { validateBoaaPackageManifest } from '@boaa/extension-contracts/package';
 import { validateSourceResult, validateSourceContentRequest } from '@boaa/extension-contracts/source-protocol';
 import { providerText } from '@boaa/extension-contracts/source-sdk';
-import { startNativeExtensionHost } from './native-host';
-import { NativePackageExecution } from '../../src/platform/tauri/native-package-execution';
 import { buildProject, runProjectSource } from './project';
 import path from 'node:path';
 
@@ -431,31 +428,4 @@ describe('optional installed content services', () => {
       await store.close();
     }
   });
-
-  it('finishes a 31-second host job after guest exit through native binary transport', async () => {
-    const value = await pkg();
-    const host = await startNativeExtensionHost('b'.repeat(64), 'http://127.0.0.1:5173', {
-      contentResolver: async ({ signal }) => {
-        await delay(31000, undefined, { signal });
-        return raw;
-      },
-    });
-    const execution = new NativePackageExecution(
-      async <T>() => ({ endpoint: host.endpoint }) as T,
-      (input, init) =>
-        fetch(input, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${'b'.repeat(64)}` } }),
-    );
-    try {
-      await execution.prepare(value);
-      const result = await execution.invoke(
-        value,
-        'source.getContent',
-        { sourceId, workId: 'work', releaseId: 'one' },
-        signal(),
-      );
-      expect(Buffer.from(await [...result.assets.values()][0].arrayBuffer())).toEqual(raw);
-    } finally {
-      await host.close();
-    }
-  }, 45000);
 });

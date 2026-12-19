@@ -80,7 +80,7 @@ export class RemoteProviderControlClient implements ProviderControlClient {
 
 type TauriInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
-export class DesktopProviderControlClient implements ProviderControlClient {
+export class NativeProviderControlClient implements ProviderControlClient {
   private invokePromise?: Promise<TauriInvoke>;
 
   async saveProviderSecret(
@@ -143,8 +143,8 @@ export class DesktopProviderControlClient implements ProviderControlClient {
   }
 
   async listTTSProviderVoices(providerId: string): Promise<{ voices: TTSVoice[] }> {
-    const { listDesktopTTSVoices } = await import('./desktop-tts-provider');
-    return listDesktopTTSVoices(providerId, this.invoke.bind(this) as TauriInvoke);
+    const { listNativeTTSVoices } = await import('./native-tts-provider');
+    return listNativeTTSVoices(providerId, this.invoke.bind(this) as TauriInvoke);
   }
 
   private async invoke<T>(command: string, args: Record<string, unknown>): Promise<T> {
@@ -156,7 +156,7 @@ export class DesktopProviderControlClient implements ProviderControlClient {
     this.invokePromise ??= import('@tauri-apps/api/core')
       .then((module) => module.invoke as TauriInvoke)
       .catch(() => {
-        throw new Error('Desktop provider secret store is unavailable in this environment');
+        throw new Error('Native provider secret store is unavailable in this environment');
       });
     return this.invokePromise;
   }

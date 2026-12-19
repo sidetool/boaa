@@ -4,9 +4,9 @@ import {
   type ServerStructuredJsonGenerateInput,
 } from '../../apps/server/src/providers/server-structured-json-provider';
 import {
-  DesktopStructuredJsonAIProvider,
-  type DesktopStructuredJsonGenerateInput,
-} from './desktop-structured-json-provider';
+  NativeStructuredJsonAIProvider,
+  type NativeStructuredJsonGenerateInput,
+} from './native-structured-json-provider';
 import { applyLLMGenerationPolicy, resolveLLMGenerationPolicy } from './provider-generation-policy';
 import type { SceneSpeakerPacketV3 } from './speaker-attribution/contracts';
 import { buildCompactSpeakerAttributionRequest } from './speaker-attribution/request-profile';
@@ -148,7 +148,7 @@ describe('LLM generation policy', () => {
 
   it('projects the same policy and provider options into hosted and native requests', async () => {
     const hostedInputs: ServerStructuredJsonGenerateInput[] = [];
-    const nativeInputs: DesktopStructuredJsonGenerateInput[] = [];
+    const nativeInputs: NativeStructuredJsonGenerateInput[] = [];
     const options = {
       providerId: 'gemini-ai-studio',
       displayName: 'Gemini',
@@ -164,7 +164,7 @@ describe('LLM generation policy', () => {
         },
       },
     });
-    const native = new DesktopStructuredJsonAIProvider({
+    const native = new NativeStructuredJsonAIProvider({
       ...options,
       generateJson: async (input) => {
         nativeInputs.push(input);
@@ -211,9 +211,9 @@ describe('LLM generation policy', () => {
     });
   });
 
-  it('projects the same compact speaker contract through hosted and desktop adapters', async () => {
+  it('projects the same compact speaker contract through hosted and native adapters', async () => {
     const hostedInputs: ServerStructuredJsonGenerateInput[] = [];
-    const desktopInputs: DesktopStructuredJsonGenerateInput[] = [];
+    const nativeInputs: NativeStructuredJsonGenerateInput[] = [];
     const options = {
       providerId: 'gemini-ai-studio',
       displayName: 'Gemini',
@@ -244,10 +244,10 @@ describe('LLM generation policy', () => {
         },
       },
     });
-    const desktop = new DesktopStructuredJsonAIProvider({
+    const native = new NativeStructuredJsonAIProvider({
       ...options,
       generateJson: async (input) => {
-        desktopInputs.push(input);
+        nativeInputs.push(input);
         return wire;
       },
     });
@@ -258,24 +258,24 @@ describe('LLM generation policy', () => {
       providerOptions: options.providerOptions,
     });
 
-    const [hostedResult, desktopResult] = await Promise.all([
+    const [hostedResult, nativeResult] = await Promise.all([
       hosted.attributeSpeakers({
         packet: compactPacket,
         generationPolicy: pinned.generationPolicy,
         outputBudget: pinned.outputBudget,
       }),
-      desktop.attributeSpeakers({
+      native.attributeSpeakers({
         packet: compactPacket,
         generationPolicy: pinned.generationPolicy,
         outputBudget: pinned.outputBudget,
       }),
     ]);
 
-    expect(hostedResult).toEqual(desktopResult);
-    expect(hostedInputs[0].prompt).toBe(desktopInputs[0].prompt);
-    expect(hostedInputs[0].responseSchema).toEqual(desktopInputs[0].responseSchema);
-    expect(hostedInputs[0].generationPolicy).toEqual(desktopInputs[0].generationPolicy);
-    expect(hostedInputs[0].providerOptions).toEqual(desktopInputs[0].providerOptions);
+    expect(hostedResult).toEqual(nativeResult);
+    expect(hostedInputs[0].prompt).toBe(nativeInputs[0].prompt);
+    expect(hostedInputs[0].responseSchema).toEqual(nativeInputs[0].responseSchema);
+    expect(hostedInputs[0].generationPolicy).toEqual(nativeInputs[0].generationPolicy);
+    expect(hostedInputs[0].providerOptions).toEqual(nativeInputs[0].providerOptions);
     expect(hostedInputs[0]).toMatchObject({
       jsonSchemaName: 'speaker_wire_v2',
       schemaVersion: 'speaker-wire-v2',
@@ -287,7 +287,7 @@ describe('LLM generation policy', () => {
 
   it('rejects stale compact speaker policies before dispatch', async () => {
     const generateJson = async () => '{}';
-    const provider = new DesktopStructuredJsonAIProvider({
+    const provider = new NativeStructuredJsonAIProvider({
       providerId: 'gemini-ai-studio',
       displayName: 'Gemini',
       modelId: 'gemini-3.1-flash-lite',

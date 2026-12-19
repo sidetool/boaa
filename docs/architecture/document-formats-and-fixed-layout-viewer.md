@@ -319,7 +319,7 @@ delete the shared database or enumerate/delete unrelated keys.
 
 These payloads are rebuildable runtime cache, not user data: exact backup, sync and Cloud Vault exclude them. Language
 selection still drives lazy download through the OCR provider boundary; UI components do not fetch a model URL or call
-an OCR service directly. Physical offline reload, browser quota eviction and packaged desktop/Android cache behavior
+an OCR service directly. Physical offline reload, browser quota eviction and packaged Android cache behavior
 remain verification work.
 
 ## 2026-08-01 low-confidence OCR listening update

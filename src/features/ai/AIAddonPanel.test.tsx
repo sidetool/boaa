@@ -137,8 +137,8 @@ function data(showDeveloperTools: boolean): AIAddonPanelData {
     },
     analysis: {
       showDeveloperTools,
-      desktopProviderMode: false,
-      desktopAnalysisDisabled: true,
+      nativeProviderMode: false,
+      nativeAnalysisDisabled: true,
       remoteAnalysisDisabled: false,
       labelRepairDisabled: false,
       graphMergeDisabled: true,
@@ -190,7 +190,7 @@ function actions(): AIAddonPanelActions {
     },
     analysis: {
       runMock: vi.fn(),
-      runDesktop: vi.fn(),
+      runNative: vi.fn(),
       runRemote: vi.fn(),
       repairLabels: vi.fn(),
       runWorkflow: vi.fn(),
@@ -216,7 +216,7 @@ function controller(): AIAddonPanelController {
       loading: false,
       secretStatuses: [],
       secretDrafts: {},
-      desktopMode: false,
+      nativeMode: false,
       analysisRunning: false,
       hostedTTSBusy: false,
       updateDraft: vi.fn(),
@@ -226,8 +226,8 @@ function controller(): AIAddonPanelController {
       saveSecret: vi.fn(),
       deleteSecret: vi.fn(),
       testSecret: vi.fn(),
-      runDesktopLLMSample: vi.fn(),
-      playDesktopTTSSample: vi.fn(),
+      runNativeLLMSample: vi.fn(),
+      playNativeTTSSample: vi.fn(),
     },
   };
 }

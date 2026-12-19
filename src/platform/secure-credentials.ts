@@ -14,7 +14,7 @@ export type AppCredentialKey = (typeof APP_CREDENTIAL_KEYS)[keyof typeof APP_CRE
 export interface AppCredentialStatus {
   readonly key: AppCredentialKey;
   readonly configured: boolean;
-  readonly source?: 'android_keystore' | 'desktop_secure_store';
+  readonly source?: 'android_keystore';
 }
 
 export interface NativeCredentialGateway {

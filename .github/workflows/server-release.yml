@@ -139,7 +139,7 @@ jobs:
           env -i HOME="$HOME" PATH="$PATH" BOAA_APK_RUNTIME_ENABLED=0 \
             BOAA_CHROMIUM_PATH="$(node --input-type=module -e "import {chromium} from 'playwright-core';console.log(chromium.executablePath())")" \
             node apps/server/node_modules/tsx/dist/cli.mjs scripts/smoke-multi-account-browser.mjs
-      # The global desktop/mobile binary gate remains closed. This release has its own
+      # The global mobile binary gate remains closed. This release has its own
       # fail-closed, final-image evidence verifier, executed for every native child below.
       # Source-license checks already run inside check:web-server.
       - name: Prepare pinned corresponding-source archive

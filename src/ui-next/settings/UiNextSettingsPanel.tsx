@@ -1,11 +1,10 @@
 import { ChevronLeft, ChevronRight, RefreshCw, X } from 'lucide-react';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useOptionalAppRuntime } from '../../app/runtime/RuntimeProvider';
 import { serverManagementApi } from '../../features/server-management/use-server-management-client';
 import { useOptionalSelfHostAuth } from '../../features/auth/SelfHostAccountGate';
 import { useSelfHostCapability } from '../../features/auth/self-host-account-api';
-import { EmbeddedAccessContext } from '../../platform/embedded-access-context';
 import {
   SETTINGS_SECTIONS,
   saveStatusLabel,
@@ -45,7 +44,6 @@ export default function UiNextSettingsPanel(props: ReaderSettingsPanelProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const embedded = useContext(EmbeddedAccessContext);
   const handledUpdates = useRef(0);
   const serverManaged = Boolean(serverManagementApi(useOptionalAppRuntime()));
   const selfHostAuth = useOptionalSelfHostAuth();
@@ -53,7 +51,7 @@ export default function UiNextSettingsPanel(props: ReaderSettingsPanelProps) {
   const accountManager = selfHostAuth?.session?.context.capabilities.manageAccounts === true;
 
   const sections = SETTINGS_SECTIONS.filter((section) => {
-    if (section.id === 'remote-access') return Boolean(embedded) || Boolean(props.serverApiBaseUrl);
+    if (section.id === 'remote-access') return Boolean(props.serverApiBaseUrl);
     if (section.id === 'translation') return serverManaged && canManageServer;
     if (section.id === 'server') return serverManaged && canManageServer;
     if (section.id === 'account') return Boolean(selfHostAuth?.session);

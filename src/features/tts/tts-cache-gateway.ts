@@ -1,4 +1,4 @@
-import type { DesktopTTSSynthesisInput, DesktopTTSSynthesisResult } from '../../providers/desktop-tts-provider';
+import type { NativeTTSSynthesisInput, NativeTTSSynthesisResult } from '../../providers/native-tts-provider';
 import type { TTSRenderSpec } from '../../providers/tts-render-spec';
 
 export interface TTSCacheExpectedRender {
@@ -14,7 +14,7 @@ export interface TTSNativeRecoveryPolicy {
 export interface TTSCacheRenderInput extends TTSCacheExpectedRender {
   readonly operationId: string;
   readonly contentRevision: string;
-  readonly synthesis: DesktopTTSSynthesisInput;
+  readonly synthesis: NativeTTSSynthesisInput;
   /** Reject a cache miss instead of calling the configured synthesis provider. */
   readonly cacheOnly?: boolean;
   /** Android headless retry constraints. Foreground rendering is not delayed by this policy. */
@@ -26,7 +26,7 @@ export interface TTSCacheRenderResult {
   readonly renderSpecHash: string;
   readonly contentRevision: string;
   readonly cacheHit: boolean;
-  readonly synthesis: DesktopTTSSynthesisResult;
+  readonly synthesis: NativeTTSSynthesisResult;
 }
 
 export interface TTSCacheReadinessInput {

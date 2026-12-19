@@ -1,10 +1,8 @@
 import { useRemoteAccessSettingsModel } from './use-remote-access-settings-model';
-import { EmbeddedServerSharing } from '../../platform/EmbeddedServerSharing';
 import { ServerAccessLink } from '../server-access/ServerAccessLink';
 
 export function RemoteAccessSettings({ serverApiBaseUrl }: { readonly serverApiBaseUrl?: string }) {
-  const { embedded, address, loopback } = useRemoteAccessSettingsModel(serverApiBaseUrl);
-  if (embedded) return <EmbeddedServerSharing {...embedded} inline />;
+  const { address, loopback } = useRemoteAccessSettingsModel(serverApiBaseUrl);
   return (
     <section className="settings-section-card">
       <h3>다른 기기에서 이 서재 열기</h3>
@@ -24,10 +22,7 @@ export function RemoteAccessSettings({ serverApiBaseUrl }: { readonly serverApiB
           </p>
         </>
       ) : (
-        <p>
-          이 브라우저에만 저장된 서재는 원격으로 열 수 없습니다. self-host 서버나 데스크톱 앱의 서재에서 원격 접속을
-          설정하세요.
-        </p>
+        <p>이 브라우저에만 저장된 서재는 원격으로 열 수 없습니다. self-host 서버의 서재에서 원격 접속을 설정하세요.</p>
       )}
     </section>
   );

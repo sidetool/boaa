@@ -62,21 +62,18 @@ Cloud Vault는 기존 opt-in 원본·암호화 metadata·충돌 병합·foregrou
 실제 OAuth, 모바일 및 OCR/음성 offline은 코드 gate와 별도로 검증한다.
 이전 Sites 등록은 이 앱의 구성이나 배포 의존성이 아니다.
 
-## GitHub Pages / 데스크톱 배포 전략 — 2026-09-11
+## GitHub Pages 배포
 
-- 웹에서 설치 없이 독서·서재 관리·시스템 TTS를 제공하고, 수집기·네이티브 연동·설정된 AI/TTS는 데스크톱으로 안내한다.
+- 웹에서 설치 없이 독서·서재 관리·시스템 TTS를 제공한다.
 - `WEB_BASE_PATH`로 `/` 또는 `/boaa/`를 설정한다. Vite 자산, 공통 브랜드/라이선스 링크,
   manifest 상대 경로, 서비스 워커 등록·scope·캐시·OAuth callback HTML 모두 같은 mount path를 따른다.
 - `src/utils/public-asset-url.ts`만 공통 정적 링크 처리를 담당한다. 기존 root/native 빌드의 `/` 기본값은 유지한다.
 - 캐시는 경로별로 분리하고 다른 Pages 앱 캐시를 지우지 않는다. 이전 `boaa-web-shell-` 캐시는 자동 삭제하지 않는다.
   IndexedDB는 기존 호환성을 유지하므로 같은 origin의 경로별 앱을 독립 사용자 저장소로 간주하지 않는다.
-- `WebDataSettings`가 저장 안내와 `WebDesktopPanel`을 앱 정보/동기화 UI에 주입한다. 독서 화면에는 배너를 넣지 않는다.
-  HTTPS `VITE_DESKTOP_DOWNLOAD_URL`이 없으면 설치 가능하다고 주장하지 않고 공개 릴리스 목록으로 안내한다.
-- 백업 형식과 저장 schema를 변경하지 않는다. 양쪽의 `IndexedDbBackupRepository`와 충돌 검사를 그대로 사용한다.
-  설치 시 자동 이관은 없으며 복원 확인 전 웹 서재를 삭제하지 않는다. Cloud Vault는 별도 OAuth 설정이 필요하다.
+- 백업을 다른 브라우저로 옮길 때는 `IndexedDbBackupRepository`의 충돌 검사를 거친다.
+  복원 결과를 확인하기 전에는 기존 웹 서재를 삭제하지 않는다. Cloud Vault는 별도 OAuth 설정이 필요하다.
 - `.github/workflows/web-pages.yml`은 공개 저장소 main에서 수동 실행한다. Pages의 실제 base path로 검증/build 후
   `apps/web/dist`만 업로드한다. OAuth 공개 식별자만 repository variables로 받고 서버 비밀은 빌드에 전달하지 않는다.
-- 배포/공개 저장소 반영/네이티브 설치 검증은 로컬 코드 완료와 별도로 기록한다.
 
 운영 절차와 데이터 이동 방법은 [Web README](../../apps/web/README.md)를 따른다.
 설정 근거: [Vite public base path](https://vite.dev/guide/build.html#public-base-path),

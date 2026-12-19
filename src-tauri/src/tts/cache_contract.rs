@@ -1,4 +1,4 @@
-use super::command_contract::{DesktopTTSSynthesisRequest, DesktopTTSSynthesisResult};
+use super::command_contract::{NativeTTSSynthesisRequest, NativeTTSSynthesisResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -88,7 +88,7 @@ pub(crate) struct NativeTTSRenderRequest {
     pub(crate) cache_only: bool,
     #[serde(default)]
     pub(crate) recovery_policy: NativeTTSRecoveryPolicy,
-    pub(crate) synthesis: DesktopTTSSynthesisRequest,
+    pub(crate) synthesis: NativeTTSSynthesisRequest,
 }
 
 #[derive(Debug, Serialize)]
@@ -98,7 +98,7 @@ pub(crate) struct NativeTTSRenderResult {
     pub(crate) render_spec_hash: String,
     pub(crate) content_revision: String,
     pub(crate) cache_hit: bool,
-    pub(crate) synthesis: DesktopTTSSynthesisResult,
+    pub(crate) synthesis: NativeTTSSynthesisResult,
 }
 
 #[derive(Clone, Debug, Deserialize)]

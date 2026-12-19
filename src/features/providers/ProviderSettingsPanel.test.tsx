@@ -48,7 +48,7 @@ function controller(overrides: Partial<ProviderSettingsPanelController> = {}): P
     loading: false,
     secretStatuses: [status('gemini-vertex-tts'), status('google-cloud-tts')],
     secretDrafts: {},
-    desktopMode: false,
+    nativeMode: false,
     analysisRunning: false,
     hostedTTSBusy: false,
     updateDraft: vi.fn(),
@@ -58,8 +58,8 @@ function controller(overrides: Partial<ProviderSettingsPanelController> = {}): P
     saveSecret: vi.fn(),
     deleteSecret: vi.fn(),
     testSecret: vi.fn(),
-    runDesktopLLMSample: vi.fn(),
-    playDesktopTTSSample: vi.fn(),
+    runNativeLLMSample: vi.fn(),
+    playNativeTTSSample: vi.fn(),
     ...overrides,
   };
 }
@@ -112,7 +112,7 @@ async function pick(root: ReactTestInstance, body: string, size = body.length) {
 
 describe('ProviderSettingsPanel service account JSON', () => {
   it.each([
-    ['desktop builds', controller({ desktopMode: true })],
+    ['native builds', controller({ nativeMode: true })],
     ['servers without the status', controller({ secretStatuses: [] })],
   ])('hides the JSON upload for %s', (_, base) => {
     const { root } = mount(base);

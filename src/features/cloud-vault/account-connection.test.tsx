@@ -12,7 +12,6 @@ import { fetchDropboxAccountLabel } from '../../cloud-vault/dropbox-provider';
 
 vi.mock('../../cloud-vault/dropbox-oauth', () => ({
   connectDropboxWithPopup: vi.fn(),
-  connectDropboxWithDesktopBrowser: vi.fn(),
 }));
 vi.mock('../../cloud-vault/dropbox-provider', async (original) => ({
   ...(await original<object>()),

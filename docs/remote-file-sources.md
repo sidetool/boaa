@@ -16,6 +16,6 @@ The initial connection uses trust-on-first-use and stores the SHA-256 host-key f
 
 ## Deployment and boundaries
 
-Both protocols run on the BOAA server, including when the UI is on a phone or desktop client. The Add control is available to administrators connected to a BOAA server. A standalone local client without a server does not offer it. Existing administrator-only external-server policy applies; members cannot connect the server to arbitrary storage hosts. NAS and private LAN addresses are supported. Requests go directly to the configured storage server, not through the content-source proxy. No site-specific address or credential is included in the application.
+Both protocols run on the BOAA server, including when the UI is in a mobile or desktop browser. The Add control is available to administrators connected to a BOAA server. A standalone local client without a server does not offer it. Existing administrator-only external-server policy applies; members cannot connect the server to arbitrary storage hosts. NAS and private LAN addresses are supported. Requests go directly to the configured storage server, not through the content-source proxy. No site-specific address or credential is included in the application.
 
 Implementation checks use a local WebDAV endpoint and an actual SSH2/SFTP session. Verification against a particular NAS still requires that server's address and credentials.

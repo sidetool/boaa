@@ -43,24 +43,6 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-.web-desktop-panel {
-  margin-block: 1rem;
-}
-.web-desktop-panel a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  text-decoration: none;
-}
-.web-desktop-panel summary {
-  cursor: pointer;
-  padding-block: 0.4rem;
-}
-.web-desktop-panel ol {
-  padding-left: 1.4rem;
-  line-height: 1.7;
-  font-size: 0.9rem;
-}
 .web-update-notice {
   position: fixed;
   bottom: 1rem;

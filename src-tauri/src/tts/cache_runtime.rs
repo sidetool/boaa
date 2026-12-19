@@ -8,7 +8,7 @@ use super::cache_identity::{
 use super::cache_record::{
     persist_cache_record, prepare_cache_access, read_cache_record, NativeTTSCacheRecord,
 };
-use super::command_contract::{DesktopTTSSynthesisRequest, DesktopTTSSynthesisResult};
+use super::command_contract::{NativeTTSSynthesisRequest, NativeTTSSynthesisResult};
 use crate::native_identity::integrity_hash;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -232,8 +232,8 @@ pub(super) async fn render_cached_with<F, Fut>(
     synthesize: F,
 ) -> Result<NativeTTSRenderResult, String>
 where
-    F: FnOnce(DesktopTTSSynthesisRequest) -> Fut,
-    Fut: Future<Output = Result<DesktopTTSSynthesisResult, String>>,
+    F: FnOnce(NativeTTSSynthesisRequest) -> Fut,
+    Fut: Future<Output = Result<NativeTTSSynthesisResult, String>>,
 {
     let identity = validate_render_request(&request)?;
     let operation_id = request.operation_id.trim().to_string();

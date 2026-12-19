@@ -14,5 +14,4 @@ import './styles/settings-sync.css';
 import './styles/feedback.css';
 import './styles/responsive.css';
 import './styles/self-host-auth.css';
-import './styles/desktop-window.css';
 import './styles/motion.css';

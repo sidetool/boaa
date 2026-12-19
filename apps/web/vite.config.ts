@@ -60,7 +60,6 @@ export default defineConfig(({ mode }) => ({
     'VITE_GOOGLE_AUTH_URL',
     'VITE_GOOGLE_DRIVE_APP_ID',
     'VITE_GOOGLE_DRIVE_DEVELOPER_KEY',
-    'VITE_DESKTOP_DOWNLOAD_URL',
   ],
   define: {
     'import.meta.env.VITE_READER_BACKEND': JSON.stringify('local'),

@@ -29,7 +29,7 @@ test('operational guides, current architecture, production tooling and synthetic
   for (const file of [
     'docs/operations/docker-compose-guide-ko.md',
     'docs/operations/hosted-provider-admission.md',
-    'docs/platforms/desktop.md',
+    'docs/platforms/native-build-guide-ko.md',
     'docs/architecture/modular-reader-core.md',
     'docs/extensions/mangayomi-compatibility.md',
     'docs/extensions/boaapatch-format.md',
@@ -42,4 +42,20 @@ test('operational guides, current architecture, production tooling and synthetic
   ])
     assert.equal(isForbiddenPublicPath(file), false, file);
   assert.deepEqual(validatePublicFileList(['README.md'], ['README.md']), { violations: [], missing: [] });
+});
+
+test('the Windows app stays separate from Android and browser sources', () => {
+  for (const path of [
+    '.github/workflows/desktop-portable.yml',
+    'scripts/desktop/build-portable.mjs',
+    'src-tauri/src/desktop_oauth.rs',
+    'src-tauri/src/portable.rs',
+    'src-tauri/src/embedded_server.rs',
+    'src-tauri/tauri.windows.conf.json',
+    'third_party/windows-source-manifest.json',
+  ])
+    assert.equal(isForbiddenPublicPath(path), true, path);
+  for (const path of ['src-tauri/src/android_document_io.rs', 'scripts/browser/reader-selection.test.mjs']) {
+    assert.equal(isForbiddenPublicPath(path), false, path);
+  }
 });

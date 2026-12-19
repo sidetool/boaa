@@ -3,7 +3,7 @@ use super::cache_contract::{
 };
 use super::cache_identity::ValidatedRenderIdentity;
 use super::cache_identity::{render_spec_hash, validate_cached_identity};
-use super::command_contract::DesktopTTSSynthesisResult;
+use super::command_contract::NativeTTSSynthesisResult;
 use crate::native_identity::bytes_integrity_hash;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
@@ -40,7 +40,7 @@ pub(super) struct NativeTTSCacheRecord {
 impl NativeTTSCacheRecord {
     pub(super) fn from_result(
         identity: &ValidatedRenderIdentity,
-        result: &DesktopTTSSynthesisResult,
+        result: &NativeTTSSynthesisResult,
     ) -> Result<Self, String> {
         let audio = decode_audio(&result.audio_base64)?;
         if audio.is_empty() || audio.len() != result.byte_size {
@@ -85,8 +85,8 @@ impl NativeTTSCacheRecord {
         self.byte_size
     }
 
-    pub(super) fn synthesis_result(&self) -> DesktopTTSSynthesisResult {
-        DesktopTTSSynthesisResult {
+    pub(super) fn synthesis_result(&self) -> NativeTTSSynthesisResult {
+        NativeTTSSynthesisResult {
             provider_id: self.render_spec.provider_id.clone(),
             model_id: self.render_spec.provider_model.clone(),
             content_type: self.content_type.clone(),
@@ -492,12 +492,12 @@ fn now_ms() -> u64 {
 }
 
 #[cfg(test)]
-pub(super) fn provider_result_for_test(audio_base64: &str) -> DesktopTTSSynthesisResult {
+pub(super) fn provider_result_for_test(audio_base64: &str) -> NativeTTSSynthesisResult {
     let byte_size = BASE64_STANDARD
         .decode(audio_base64)
         .map(|audio| audio.len())
         .unwrap_or(0);
-    DesktopTTSSynthesisResult {
+    NativeTTSSynthesisResult {
         provider_id: "openai-tts".to_string(),
         model_id: Some("gpt-4o-mini-tts".to_string()),
         content_type: "audio/mpeg".to_string(),

@@ -3,7 +3,7 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct DesktopTTSSynthesisRequest {
+pub(crate) struct NativeTTSSynthesisRequest {
     pub(crate) provider_id: String,
     pub(crate) model_id: Option<String>,
     pub(crate) text: String,
@@ -15,7 +15,7 @@ pub(crate) struct DesktopTTSSynthesisRequest {
     pub(crate) provider_options: Option<Value>,
 }
 
-impl DesktopTTSSynthesisRequest {
+impl NativeTTSSynthesisRequest {
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.provider_id.trim().is_empty() {
             return Err("TTS provider id is required".to_string());
@@ -50,7 +50,7 @@ impl DesktopTTSSynthesisRequest {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DesktopTTSSynthesisResult {
+pub(crate) struct NativeTTSSynthesisResult {
     pub(crate) provider_id: String,
     pub(crate) model_id: Option<String>,
     pub(crate) content_type: String,
@@ -61,13 +61,13 @@ pub(crate) struct DesktopTTSSynthesisResult {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DesktopTTSVoiceList {
-    pub(super) voices: Vec<DesktopTTSVoice>,
+pub(crate) struct NativeTTSVoiceList {
+    pub(super) voices: Vec<NativeTTSVoice>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DesktopTTSVoice {
+pub(crate) struct NativeTTSVoice {
     pub(super) id: String,
     pub(super) label: String,
     pub(super) lang: String,
@@ -79,8 +79,8 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn accepts_desktop_tts_request_contract() {
-        let request: DesktopTTSSynthesisRequest = serde_json::from_value(json!({
+    fn accepts_native_tts_request_contract() {
+        let request: NativeTTSSynthesisRequest = serde_json::from_value(json!({
             "providerId": "local-endpoint",
             "modelId": "endpoint-default",
             "text": "  원문 공백을 보존합니다.  ",
@@ -91,7 +91,7 @@ mod tests {
             "format": "wav",
             "providerOptions": { "sampleRate": 24000 }
         }))
-        .expect("desktop TTS request should deserialize");
+        .expect("native TTS request should deserialize");
 
         request
             .validate()
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn rejects_tts_contract_drift_and_invalid_values() {
-        let unknown = serde_json::from_value::<DesktopTTSSynthesisRequest>(json!({
+        let unknown = serde_json::from_value::<NativeTTSSynthesisRequest>(json!({
             "providerId": "openai-tts",
             "text": "hello",
             "providerOptions": {},
@@ -110,7 +110,7 @@ mod tests {
         .expect_err("unknown top-level secret field should be rejected");
         assert!(unknown.to_string().contains("unknown field"));
 
-        let invalid: DesktopTTSSynthesisRequest = serde_json::from_value(json!({
+        let invalid: NativeTTSSynthesisRequest = serde_json::from_value(json!({
             "providerId": "openai-tts",
             "text": "hello",
             "speed": 0,
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn serializes_tts_result_without_provider_secrets() {
-        let value = serde_json::to_value(DesktopTTSSynthesisResult {
+        let value = serde_json::to_value(NativeTTSSynthesisResult {
             provider_id: "openai-tts".to_string(),
             model_id: Some("gpt-4o-mini-tts".to_string()),
             content_type: "audio/mpeg".to_string(),

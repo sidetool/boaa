@@ -137,7 +137,7 @@ describe('TauriNativeBookWorkflowBridge', () => {
     });
 
     await expect(bridge.get('workflow_1')).rejects.toThrow(
-      'Native book workflows are unavailable because Tauri invoke could not be loaded. Run this workflow in the Tauri desktop app or inject an invoke implementation.',
+      'Native book workflows are unavailable because Tauri invoke could not be loaded. Run this workflow in the Tauri mobile app or inject an invoke implementation.',
     );
   });
 });

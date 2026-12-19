@@ -89,7 +89,7 @@ export class TauriNativeBookWorkflowBridge implements NativeBookWorkflowBridge {
     if (this.options.invoke) return Promise.resolve(this.options.invoke);
     this.invokePromise ??= (this.options.loadInvoke ?? loadTauriInvoke)().catch(() => {
       throw new Error(
-        'Native book workflows are unavailable because Tauri invoke could not be loaded. Run this workflow in the Tauri desktop app or inject an invoke implementation.',
+        'Native book workflows are unavailable because Tauri invoke could not be loaded. Run this workflow in the Tauri mobile app or inject an invoke implementation.',
       );
     });
     return this.invokePromise;

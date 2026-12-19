@@ -10,7 +10,7 @@ use crate::tts::cache_record::{
     prune_cache_records, record_path,
 };
 use crate::tts::cache_runtime::{cache_readiness_at, render_cached_with, test_runtime};
-use crate::tts::command_contract::DesktopTTSSynthesisRequest;
+use crate::tts::command_contract::NativeTTSSynthesisRequest;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
@@ -138,7 +138,7 @@ fn request(operation_id: &str) -> NativeTTSRenderRequest {
         render_spec_hash,
         cache_only: false,
         recovery_policy: NativeTTSRecoveryPolicy::default(),
-        synthesis: DesktopTTSSynthesisRequest {
+        synthesis: NativeTTSSynthesisRequest {
             provider_id: "openai-tts".to_string(),
             model_id: Some("gpt-4o-mini-tts".to_string()),
             text: text.to_string(),

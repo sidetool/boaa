@@ -3,7 +3,7 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct DesktopStructuredJsonRequest {
+pub(crate) struct NativeStructuredJsonRequest {
     pub(crate) provider_id: String,
     pub(crate) model_id: String,
     pub(crate) prompt: String,
@@ -37,21 +37,21 @@ pub(crate) struct ProviderExecutionMetadata {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DesktopStructuredJsonResponse {
+pub(crate) struct NativeStructuredJsonResponse {
     pub(crate) text: String,
     pub(crate) execution_metadata: ProviderExecutionMetadata,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DesktopStructuredJsonCommandError {
+pub(crate) struct NativeStructuredJsonCommandError {
     pub(crate) code: String,
     pub(crate) message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) execution_metadata: Option<ProviderExecutionMetadata>,
 }
 
-impl DesktopStructuredJsonRequest {
+impl NativeStructuredJsonRequest {
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.provider_id.trim().is_empty() {
             return Err("provider id is required".to_string());
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn accepts_provider_neutral_structured_json_request_contract() {
-        let request: DesktopStructuredJsonRequest = serde_json::from_value(json!({
+        let request: NativeStructuredJsonRequest = serde_json::from_value(json!({
             "providerId": "gemini-ai-studio",
             "modelId": "gemini-3.1-flash-lite",
             "prompt": "Return the canonical chapter labeling response.",
@@ -108,7 +108,7 @@ mod tests {
             "schemaVersion": "chapter-labeling-result-v1",
             "providerOptions": { "thinkingConfig": { "thinkingLevel": "minimal" } }
         }))
-        .expect("desktop structured JSON request should deserialize");
+        .expect("native structured JSON request should deserialize");
 
         request
             .validate()
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_top_level_secret_fields() {
-        let error = serde_json::from_value::<DesktopStructuredJsonRequest>(json!({
+        let error = serde_json::from_value::<NativeStructuredJsonRequest>(json!({
             "providerId": "openai",
             "modelId": "gpt-4.1-mini",
             "prompt": "Return JSON.",
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_structured_json_request_metadata() {
-        let request: DesktopStructuredJsonRequest = serde_json::from_value(json!({
+        let request: NativeStructuredJsonRequest = serde_json::from_value(json!({
             "providerId": "openai",
             "modelId": "gpt-4.1-mini",
             "prompt": " ",

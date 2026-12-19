@@ -100,15 +100,12 @@ Vault 암호는 최소 8자다. 사용자가 기본값인 `이 기기에서 기�
 다음 실행에서는 암호 원문을 input이나 React 상태로 복원하지 않고 controller의 세션 참조만 잠금 해제한다.
 사이트 데이터를 지우거나 기기 키를 잃으면 다시 입력해야 하며, 연결 해제와 기억 끄기는 저장된 암호 envelope를
 삭제한다. 기기 키와 envelope가 같은 Web origin에 있으므로 이는 디스크의 평문 노출을 줄이는 장치이지 XSS나
-침해된 origin에 대한 OS keychain 수준의 방어는 아니다. Windows Tauri 런타임은 기억한 Vault 암호와 Dropbox
-OAuth credential을 Windows Credential Manager에 저장한다. React에는 암호를 다시 렌더링하지 않고 controller
-session ref만 잠금 해제하며, 구형 desktop IndexedDB envelope는 성공적으로 읽은 뒤 native store로 한 번 이관한다.
+침해된 origin에 대한 OS keychain 수준의 방어는 아니다.
 Android는 기존 Keystore credential 경계를 유지하지만 Dropbox OAuth 진입은 아직 비활성화되어 있다. DB v2 전환 중
 다른 구버전 BOAA 탭이 열려 있으면 무한 대기하지 않고 다른 탭을 닫은 뒤 새로고침하도록
 안내하며, 열린 DB는 이후 `versionchange`에서 스스로 닫는다.
 
-Web의 Dropbox refresh token은 같은 Vault 암호로 별도 봉인해 저장한다. Windows desktop은 access/refresh token
-JSON을 OS secure store에 저장한다. 어느 런타임이든 Vault 암호를 잊으면 원격 metadata를 복구할 수 없으며 기억
+Web의 Dropbox refresh token은 같은 Vault 암호로 별도 봉인해 저장한다. Vault 암호를 잊으면 원격 metadata를 복구할 수 없으며 기억
 기능은 복구 수단이 아니다.
 
 ## 작품 재연결과 복원
@@ -193,8 +190,7 @@ object 경계 위의 후속 provider다. provider별 UI와 인증은 platform ad
 - IndexedDB 캡처/재연결: `src/cloud-vault/indexeddb-artifact-repository.ts`
 - provider: `src/cloud-vault/directory-provider.ts`, `src/cloud-vault/dropbox-provider.ts`
 - OAuth: `src/cloud-vault/dropbox-oauth.ts`
-- Windows system-browser callback와 OS secure store: `src-tauri/src/desktop_oauth.rs`,
-  `src-tauri/src/secure_credentials.rs`, `src/platform/secure-credentials.ts`
+- Android 자격 증명 저장소: `src-tauri/src/secure_credentials.rs`, `src/platform/secure-credentials.ts`
 - orchestration: `src/cloud-vault/service.ts`
 - source/cover upload, integrity verification and import restore: `src/cloud-vault/content-transfer.ts`
 - per-book encrypted AI/TTS sidecars: `src/cloud-vault/ai-tts-transfer.ts`
@@ -225,11 +221,8 @@ object 경계 위의 후속 provider다. provider별 UI와 인증은 platform ad
   book shard로 나누는 후속 migration을 검토한다.
 - 표지 교체와 맞춤/위치 변경은 별도 cover clock을 따라 다른 기기에 적용한다. 표지를 ‘없음’ 상태로 만든 삭제는
   cover tombstone으로 전파하며, 이후 더 최신 표지를 저장하면 tombstone을 제거한다.
-- Dropbox 배포에는 제품별 `VITE_DROPBOX_APP_KEY`와 정확한 redirect URI 등록이 필요하다. Web은 배포 origin을,
-  Windows desktop은 고정 loopback `http://127.0.0.1:53682/oauth/dropbox`를 등록한다. Desktop은 PKCE verifier와
-  random state를 만들고 Rust가 Dropbox authorize URL/redirect/state를 검증한 뒤 OS 기본 브라우저와 loopback
-  callback을 중계한다. 인증 code의 token 교환도 Rust HTTP client가 수행하므로 WebView callback/CORS에
-  의존하지 않는다. 콜백 대기는 10분이며 완료 시 BOAA 창을 다시 활성화한다. App secret은 사용하지 않는다.
+- Dropbox에는 `VITE_DROPBOX_APP_KEY`를 설정하고 실제 웹 주소를 redirect URI로 등록한다.
+  하위 경로에 배포하면 경로와 끝의 `/`까지 일치해야 한다.
 - Cloud Vault 전용 key가 없으면 같은 빌드의 `VITE_DROPBOX_SOURCE_APP_KEY`를 재사용할 수 있다. Source와 Vault의
   OAuth credential/state는 계속 별도 저장한다.
 - 암호 변경은 기존 Vault를 복호화한 뒤 새 암호로 재암호화하는 명시적 작업으로만 제공한다.
@@ -241,9 +234,8 @@ object 경계 위의 후속 provider다. provider별 UI와 인증은 platform ad
 - 저장 위치를 바꾸면 이전 provider의 성공 시각/revision/byte 표시를 초기화한다. 성공 기록에는 provider kind를
   함께 저장해 legacy 또는 다른 provider의 시각을 현재 Dropbox 성공으로 오인하지 않는다.
 - Google Drive Cloud Vault, 선택 작품만 받는 원격 서재 projection, service-worker background sync, remote object
-  정리와 Android Custom Tab/App Link는 후속이다. Windows keyring/system-browser 경계와 실제 Dropbox 재연결,
-  앱 재시작 뒤 remembered unlock/자동 복원은 확인했다. token 강제 만료 refresh와 물리적 다중 기기 충돌은 배포 전
-  수동 release gate로 남는다. 표시용 계정 이름 조회 실패는 credential 저장과 provider 연결을 취소하지 않는다.
+  정리와 Android Custom Tab/App Link는 후속이다.
+  배포 전에는 토큰 강제 만료 후 갱신과 실물 기기 간 충돌을 수동으로 검증한다. 표시용 계정 이름 조회 실패는 credential 저장과 provider 연결을 취소하지 않는다.
 - 작품별 AI/TTS sidecar의 생성·갱신은 동기화하지만, 다른 기기에서 해당 작품의 AI/TTS 결과를 전부 초기화한
   사실을 authoritative하게 전파하는 generation tombstone은 아직 후속 호환성 범위다.
 

@@ -5,7 +5,7 @@ import type { AIAddonPanelActions, AIWorkflowPanelData } from './ai-addon-panel-
 import { AnalysisReviewWorkspace } from './AnalysisReviewWorkspace';
 
 function workflowStatusDescription(data: AIWorkflowPanelData): string {
-  if (!data.workflowRuntime) return '전체 작품 분석은 서버 연결 또는 데스크톱 앱에서 사용할 수 있습니다.';
+  if (!data.workflowRuntime) return '전체 작품 분석은 서버에 연결하면 사용할 수 있습니다.';
   if (data.reviewItems.length > 0) return `검토가 필요한 항목 ${formatCount(data.reviewItems.length)}개가 있습니다.`;
   if (data.pendingJobCount > 0)
     return `분석 작업 ${formatCount(data.pendingJobCount)}개가 진행 중이거나 대기 중입니다.`;

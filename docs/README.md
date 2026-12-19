@@ -17,10 +17,9 @@
 - [작품 번역](text-translation.md)
 - [서버 릴리스·업데이트·복구](../deploy/release-management.md)
 
-## 데스크톱과 Android
+## Android와 정적 웹
 
-- [현재 데스크톱 구조·작업 범위](platforms/desktop.md) — 데스크톱 작업은 이 문서에서 시작합니다.
-- [Windows·Android 네이티브 빌드 가이드](platforms/native-build-guide-ko.md)
+- [Android 빌드 가이드](platforms/native-build-guide-ko.md)
 - [서버 없는 정적 웹 구조](architecture/local-static-web.md) · [운영 안내](../apps/web/README.md)
 
 ## 아키텍처

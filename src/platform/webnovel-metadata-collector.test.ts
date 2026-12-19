@@ -3,10 +3,6 @@ import {
   createPlatformWebNovelMetadataCollector,
   resolveSelfHostedWebNovelMetadataCollectorEndpoint,
 } from './webnovel-metadata-collector';
-import type { PlatformRuntimeInfo } from './runtime';
-
-const desktop: PlatformRuntimeInfo = { kind: 'tauri-desktop', hasTauri: true, isMobileWebView: false, userAgent: '' };
-const browser: PlatformRuntimeInfo = { kind: 'browser', hasTauri: false, isMobileWebView: false, userAgent: '' };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -89,37 +85,16 @@ describe('self-hosted webnovel metadata collector endpoint', () => {
 });
 
 describe('collector runtime selection', () => {
-  it('uses the selected desktop server gateway with its bearer token and no native startup', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async () => healthResponse());
-    vi.stubGlobal('fetch', fetchImpl);
-    const broker = createPlatformWebNovelMetadataCollector(desktop, {
-      apiBaseUrl: 'http://127.0.0.1:3579/api',
-      getAuthToken: () => 'owner-token',
-    });
-    expect((await broker.connect()).connectionState).toBe('connected');
-    const [url, init] = fetchImpl.mock.calls[0] ?? [];
-    expect(String(url)).toBe('http://127.0.0.1:3579/api/integrations/webnovel-metadata/health');
-    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer owner-token');
-    expect(init?.credentials).toBe('omit');
-    expect(init?.redirect).toBe('error');
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-  });
-
   it('keeps ordinary self-host browsers on same-origin cookie authentication', async () => {
     vi.stubEnv('VITE_READER_BACKEND', 'remote');
     vi.stubEnv('VITE_API_BASE_URL', '/api');
     vi.stubGlobal('location', { origin: 'https://boaa.example' });
     const fetchImpl = vi.fn<typeof fetch>(async () => healthResponse());
     vi.stubGlobal('fetch', fetchImpl);
-    expect((await createPlatformWebNovelMetadataCollector(browser).connect()).connectionState).toBe('connected');
+    expect((await createPlatformWebNovelMetadataCollector().connect()).connectionState).toBe('connected');
     const [url, init] = fetchImpl.mock.calls[0] ?? [];
     expect(String(url)).toBe('https://boaa.example/api/integrations/webnovel-metadata/health');
     expect(init?.credentials).toBe('same-origin');
     expect(new Headers(init?.headers).has('authorization')).toBe(false);
-  });
-
-  it('preserves the standalone desktop managed client without a server connection', () => {
-    const broker = createPlatformWebNovelMetadataCollector(desktop);
-    expect(broker.connectionMode).toBe('managed');
   });
 });

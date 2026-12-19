@@ -1,7 +1,7 @@
 # JS/TS 소스 개발과 `.boaaext` 배포
 
-상태: JS/TS 개발 도구·source SDK·Hosted 설치/소스 연결과 Windows 기기 실행 경로 구현.
-SDK·CLI tarball과 프로젝트 생성·저장소 index 생성 명령을 제공한다. npm 공개 게시와 Windows 설치 파일의 최종 실사용 검증은 후속이다.
+JS/TS 개발 도구와 소스 SDK로 확장을 만들고 BOAA 서버에 설치해 소스를 연결한다.
+SDK·CLI tarball과 프로젝트 생성·저장소 index 생성 명령을 제공한다. npm 공개 게시는 후속이다.
 Mangayomi 원본 JS는 [별도 호환 지원표](mangayomi-compatibility.md)를 참고한다.
 
 소스는 일반 JS/TS로 작성한다. `.boaaext`는 실행 언어가 아니라 JS bundle, manifest, 라이선스, 무결성 정보를
@@ -109,43 +109,13 @@ export default defineExtension({
 설치 목록을 확인하며 주기적인 폴링은 하지 않는다. 다른 기기에선 새로고침으로 즉시 확인할 수 있다.
 
 현재 실행 가능한 패키지는 v2 catalog 형식의 텍스트·이미지 소스이며 아래의 일반 저장 API도 지원한다.
-메타데이터 contribution이 필요한 패키지는 아직 설치 준비 단계에서 거절한다. 순수 정적 Web에는 서버 설치 화면이 없으며,
-Windows 기기 설치는 아래 경로로 연결했다. 선언형 인증 연결은 아래에서 설명하며,
+메타데이터 contribution이 필요한 패키지는 아직 설치 준비 단계에서 거절한다. 정적 웹에는 서버 설치 화면이 없다. 선언형 인증 연결은 아래에서 설명하며,
 임의 사이트의 로그인 폼·추가 인증까지 자동 지원한다는 의미는 아니다.
 
 검증 명령 `corepack pnpm check:extension-ui`는 격리한 PostgreSQL과 실제 실행기로 설치/업데이트/되돌리기,
 파일 다운로드와 390/768/1024px UI를 확인한다. `corepack pnpm check:extension-app`은 실제 App 빌드에서
 Hosted 소스와 로컬 Library를 연결해 검색·라이브러리 추가·일괄 다운로드·읽기·제거 후 읽기까지 검증한다.
-서버의 Library/object storage 전체 경로와 Native 설치 파일 검증은 별도다.
-
-## Windows 기기 설치와 실행기 빌드
-
-서버에 연결하지 않은 Windows desktop은 같은 설치 화면에서 **이 기기**에 설치한다. 설치 archive와 이전
-버전은 별도 IndexedDB에 보관하고, 앱에 포함한 실행기가 소스를 처리한다. Node 설치나 서버 주소·토큰 입력은
-필요 없다. 서버에 연결한 앱은 기존 Hosted 설치 대상을 사용한다. 두 대상 동시 선택 UI는 아직 제공하지 않는다.
-
-개발 빌드는 먼저 `corepack pnpm extension:bundle-native`를 실행한다. Windows 배포 빌드는
-`tauri.windows.conf.json`의 build hook에서 자동 실행한다. 공식 Windows x64 Node 22.23.2 ZIP의 고정 SHA-256을
-검증하고 필요한 Node 실행 파일·QuickJS runtime/의존성·라이선스만 `src-tauri/extension-sidecar/`에 생성한다.
-생성물은 Git에 넣지 않는다. 개발 환경의 Node와 PATH에 의존해 실행하지 않는다. Windows 전용 설정이므로
-Android의 build hook/resources에는 Windows 실행기를 추가하지 않는다. macOS/Linux desktop은 미지원이다.
-
-실행은 Tauri → 앱 전용 loopback host → 별도 QuickJS guest 프로세스 순서다. 실행기 연결 토큰은 앱이 자동으로
-생성해 stdin으로 전달하며 UI에 입력·출력하지 않는다. HTTP에는 정확한 Host/Origin과 토큰 검사를 적용한다.
-archive를 다시 검증한 뒤 활성화하고, 바이너리는 JSON/base64 대신 길이를 제한한 binary 응답으로 전송한다.
-요청 취소와 앱 종료는 실제 guest 종료까지 기다린다. guest에는 OS·파일·Library DB·인증 쿠키 접근이 없다.
-
-검증 명령:
-
-```powershell
-corepack pnpm extension:bundle-native
-corepack pnpm check:extension-native
-corepack pnpm check:extension-app --native
-```
-
-첫 검사는 묶인 실행기만으로 원문 바이트·캐시 재준비·취소·종료를 확인한다. 두 번째는 실제 App/IndexedDB와
-같은 묶인 실행기로 설치·검색·일괄 다운로드·읽기·업데이트·제거를 확인한다. 이 브라우저 검사는 Tauri의 프로세스
-시작 호출만 테스트 어댑터로 대체하므로, NSIS 설치 후 실제 WebView2 실행 검증을 대신하지 않는다.
+서버의 Library/object storage 전체 경로는 별도로 검증한다.
 
 ## 소스별 일반 데이터 저장
 
@@ -214,12 +184,12 @@ API는 없다. `context.http.text/asset({url, authenticated: true})`를 사용�
 있다. 설치 여부와 새 버전을 표시하며 **업데이트만 표시**로 좁힐 수 있다. 파일은 먼저 다운로드·검증한 뒤
 기존 권한/게시자 검토 화면으로 넘긴다. 확인 없이 설치하거나 실행하지 않는다.
 
-저장소 목록과 마지막으로 가져온 index는 Hosted에서는 사용자별 서버 DB, Windows 기기에서는 확장 전용
-IndexedDB에 보관한다. 재실행 후 저장한 목록을 즉시 보여 주고 **목록·업데이트 확인**을 눌러 갱신한다.
+저장소 목록과 마지막으로 가져온 index는 사용자별 서버 DB에 보관한다.
+재실행 후 저장한 목록을 즉시 보여 주고 **목록·업데이트 확인**을 눌러 갱신한다.
 갱신 실패 시 기존 목록을 유지한다. 최대 16개 저장소, 목록 페이지당 20개 확장이며 정기 폴링은 없다.
 저장소 삭제는 설치한 확장·계정 연결·받은 작품을 지우지 않는다. 삭제 중이던 과거 조회가 끝나도 되살아나지 않는다.
 
-서버에는 migration **0048**이 필요하다. 기기 DB는 v2에서 v3으로 설치/소스 데이터를 보존하며 이관한다.
+서버에는 migration **0048**이 필요하다.
 이 저장은 일반 책장 백업·기기 설정 동기화와 별개이며 목록 갱신으로 소스 실행기나 리더를 다시 시작하지 않는다.
 
 manifest에 `"updates": {"repository": "https://catalog.example/extensions/index.json"}`을 추가하면 확장 설정의
@@ -310,7 +280,6 @@ EXTENSION_CONTENT_BINDINGS='[{"ownerId":"user_dev","packageId":"org.example.cata
 CLI `run`은 실제 운영 연결/비밀값을 자동으로 읽지 않으며 주입 없이 본문을 요청하면 연결 필요 오류를 반환한다.
 `corepack pnpm check:extension-app --content-service`는 실제 Hosted App을 통한 합성 provider 회귀 검사다.
 
-Windows binary 전송과 host 주입은 검증했지만 Tauri 기본 시작 경로의 사용자용 연결 설정은 아직 후속이다.
 기존 외부 소스/작품의 자동 이관은 하지 않으며 별도 이관 단계 전에는 같은 작품을 자동으로 합치지 않는다.
 
 ## 현재 제약과 다음 단계
@@ -318,8 +287,7 @@ Windows binary 전송과 host 주입은 검증했지만 Tauri 기본 시작 경�
 별도 인증/본문 서버는 모든 텍스트 확장의 필수 조건이 아니다. 직접 HTTP 취득은 현재 SDK로 가능하며,
 긴 본문 취득 작업이 필요한 소스는 선택형 host 서비스로 연결할 수 있다.
 본문 공급자는 선택형 연결이며, 패키지가 선언한 경우에만 사용자가 해당 연결을 설정한다.
-기존 서버의 소스별 공급자 분리와 설치형 SDK/host 실행은 구현했다. 사용자용 연결 선택 UI와 Windows 기본
-실행 경로의 운영 연결 설정은 후속 단계다.
+기존 서버의 소스별 공급자 분리와 설치형 SDK/host 실행은 구현했다. 사용자용 연결 선택 UI는 후속 단계다.
 
 이 첫 도구는 프로젝트 내부의 정적 JS/TS/JSON import와 SDK를 지원한다. Node 모듈, 동적 import, 프로젝트 밖
 파일 및 build plugin/npm script 실행은 거절한다. 외부 pure JS 라이브러리는 현재 프로젝트 내부에 라이선스와
@@ -327,8 +295,8 @@ Windows binary 전송과 host 주입은 검증했지만 Tauri 기본 시작 경�
 보이는 로컬 개발 화면이며, 실제 BOAA App을 자동으로 띄우거나 브라우저 debugger를 연결하지 않는다.
 
 응답 text parsing은 256 KiB, asset은 16 MiB, invocation 전체 asset/in-flight는 32 MiB다. 이 범위를 넘는
-실사용 만화는 streaming asset 수명과 저장소 연결 작업이 필요하다. 일반 로그인 폼/세션 갱신과
-Windows 설치 파일의 최종 실사용 검증은 남아 있다. 표지·메타데이터는 기존 기본 제공 수집기를 유지한다.
+실사용 만화는 streaming asset 수명과 저장소 연결 작업이 필요하다. 일반 로그인 폼과 세션 갱신은 추가 검증이 필요하다.
+표지·메타데이터는 기존 기본 제공 수집기를 유지한다.
 
 개발 검사 통과가 앱의 설치→검색→다운로드→읽기 E2E 통과를 의미하지 않는다.
 패키지 형식과 host 경계는 [확장 패키지 형식](boaapatch-format.md)에 기록한다.
@@ -362,7 +330,7 @@ and preserve the text; then it can replace or complement `providerText` in the p
 
 The local live helper uses the existing data volume/key and a temporary internal proxy. That local wiring
 is not a portable, finished deployment bundle. Provider-free live extraction, durable migration of that
-local wiring, and clean-machine desktop/self-host deployment remain unverified.
+local wiring, and clean-machine self-host deployment remain unverified.
 
 `contentServices` remains optional. The host supports a per-source endpoint with an optional upstream key,
 verified with job-v1 health and encrypted in the existing source vault. A configured operator binding takes
@@ -371,8 +339,7 @@ receives neither endpoint settings nor keys. This is not a shared connection-pro
 
 Hosted source management exposes `POST /api/extensions/sources/:id/content-connection` with
 `{action:"status"}`, `{action:"save",endpoint,key?}` or `{action:"remove"}`. Status returns
-`configured`, optional `endpoint`/`keySaved`, or `managed:true`; no key is returned. Native uses the same
-contract through its authenticated loopback host. Saving/removing invalidates active source execution.
+`configured`, optional `endpoint`/`keySaved`, or `managed:true`; no key is returned. Saving/removing invalidates active source execution.
 
 [The text-source operations guide](../operations/external-text-sources.md) describes server deployment.
 Legacy identity mapping remains operator-owned. Package manifests cannot claim existing library identities.

@@ -15,9 +15,8 @@ import {
   runBrowserFixedDocumentImportPipeline,
 } from '../../../src/services/import/browser-import-pipeline';
 import { convertLocalBackup } from '../src/services/local-backup-converter.js';
-// The desktop fixture module is JavaScript and is also used by native smoke checks.
 // @ts-expect-error JavaScript smoke fixtures do not publish TypeScript declarations.
-import { epubFixture, pdfFixture } from '../../../scripts/desktop/embedded-format-fixtures.mjs';
+import { epubFixture, pdfFixture } from '../../../scripts/fixtures/document-formats.mjs';
 import { BlobReader, BlobWriter, Uint8ArrayReader, ZipReader, ZipWriter } from '@zip.js/zip.js';
 import { materializePdfImport } from '@boaa/fixed-document-core';
 import { saveParsedNovelImport } from '../../../src/storage/db';

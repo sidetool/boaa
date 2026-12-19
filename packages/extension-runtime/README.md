@@ -1,6 +1,6 @@
 # Extension execution boundary
 
-Status: isolated engine and Hosted package execution are integrated. Managed native distribution remains.
+Status: isolated engine and Hosted package execution are integrated.
 
 This package runs a bundled JavaScript source in a new QuickJS WebAssembly instance inside a fresh Node helper
 process. The guest does not run in Node's realm. It has no module loader, filesystem, network, browser storage,
@@ -23,15 +23,14 @@ Current dependency choice is QuickJS Emscripten core + the release-sync WASM var
 are pumped in bounded batches; asyncify/debug variants are not shipped. Code is source text, not engine-specific bytecode.
 
 Windows x64 Node 22.21.0 and Linux x64 Node 22.21.0 (WSL) passed the focused tests. Linux uses the official Node
-distribution checked against its published SHA-256 list. This does not prove desktop installer or Docker deployment.
-The current development host uses `process.execPath`; desktop packaging must supply its own managed runtime before
-claiming installation without a system Node dependency. Native packaging remains; Hosted includes this production dependency without a separate Node installation.
+distribution checked against its published SHA-256 list. These results do not cover Docker deployment.
+Development runs the runtime with `process.execPath`. Hosted includes the production dependency in the server image.
 
 The host admits at most two child processes, with sixteen queued requests and a fifteen-second queue deadline.
 Queued cancellation removes the request; running cancellation keeps its process slot until the child actually closes.
 `src/extensions/packages/package-runtime-catalog.ts` adds package generation fencing behind a platform execution port.
 Its Source Hub adapter has integration tests through the existing text assembler and comic download format, but is
-now wired to the application composition root and Hosted execution port. Native execution remains separate.
+now wired to the application composition root and Hosted execution port.
 
 `source-http.mjs` restricts requests to explicitly granted HTTPS origins, validates every DNS answer and pins the
 connection address, and rechecks redirects. Private/loopback/link-local addresses and caller-supplied credentials

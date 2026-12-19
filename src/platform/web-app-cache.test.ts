@@ -22,17 +22,17 @@ describe('web app runtime cache cleanup', () => {
     expect(deleteCache).not.toHaveBeenCalledWith('unrelated-cache');
   });
 
-  it('can clear every cache for the packaged desktop migration', async () => {
+  it('can clear every cache for the packaged mobile migration', async () => {
     const deleteCache = vi.fn().mockResolvedValue(true);
 
     await clearWebAppRuntimeState({
       registrations: [],
-      cacheNames: ['boaa-app-shell-v4', 'legacy-desktop-cache'],
+      cacheNames: ['boaa-app-shell-v4', 'legacy-mobile-cache'],
       deleteCache,
       deleteAllCaches: true,
     });
 
     expect(deleteCache).toHaveBeenCalledTimes(2);
-    expect(deleteCache).toHaveBeenCalledWith('legacy-desktop-cache');
+    expect(deleteCache).toHaveBeenCalledWith('legacy-mobile-cache');
   });
 });

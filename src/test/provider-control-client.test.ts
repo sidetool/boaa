@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderSecretStatus } from '../providers/provider-jobs';
-import { DesktopProviderControlClient } from '../providers/provider-control-client';
+import { NativeProviderControlClient } from '../providers/provider-control-client';
 
 const invokeMock = vi.hoisted(() => vi.fn());
 
@@ -13,12 +13,12 @@ const status = (overrides: Partial<ProviderSecretStatus> = {}): ProviderSecretSt
   providerId: 'openai',
   secretName: 'api_key',
   configured: true,
-  source: 'desktop_secure_store',
+  source: 'android_secure_store',
   updatedAt: '2026-07-06T00:00:00.000Z',
   ...overrides,
 });
 
-describe('DesktopProviderControlClient', () => {
+describe('NativeProviderControlClient', () => {
   beforeEach(() => {
     invokeMock.mockReset();
   });
@@ -32,7 +32,7 @@ describe('DesktopProviderControlClient', () => {
       .mockResolvedValueOnce(setStatus)
       .mockResolvedValueOnce(setStatus);
 
-    const client = new DesktopProviderControlClient();
+    const client = new NativeProviderControlClient();
 
     await expect(client.saveProviderSecret('llm_labeling', 'openai', 'api_key', 'sk-test')).resolves.toEqual({
       status: setStatus,
@@ -71,13 +71,13 @@ describe('DesktopProviderControlClient', () => {
     });
   });
 
-  it('lists TTS voices through the desktop Tauri voice discovery command', async () => {
+  it('lists TTS voices through the native Tauri voice discovery command', async () => {
     const voices = [{ id: 'alloy', label: 'Alloy', lang: 'en-US' }];
     invokeMock.mockResolvedValueOnce({ voices });
 
-    const client = new DesktopProviderControlClient();
+    const client = new NativeProviderControlClient();
 
     await expect(client.listTTSProviderVoices('openai-tts')).resolves.toEqual({ voices });
-    expect(invokeMock).toHaveBeenCalledWith('desktop_tts_list_voices', { providerId: 'openai-tts' });
+    expect(invokeMock).toHaveBeenCalledWith('native_tts_list_voices', { providerId: 'openai-tts' });
   });
 });

@@ -1,6 +1,6 @@
 # Docker 서버 릴리즈와 선택 런타임
 
-이 경로는 Docker 서버와 웹 UI용이다. 데스크톱 배포는 포함하지 않는다. 소스 개발용 `compose.yaml`은 계속 사용할 수 있지만 앱 내 서버 업데이트는 `compose.release.yaml`로 설치한 관리형 배포에서만 활성화된다.
+이 경로는 Docker 서버와 웹 UI용이다. 소스 개발용 `compose.yaml`은 계속 사용할 수 있지만 앱 내 서버 업데이트는 `compose.release.yaml`로 설치한 관리형 배포에서만 활성화된다.
 
 ## 설치
 

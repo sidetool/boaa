@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PlatformRuntimeKind } from '../../platform/runtime';
 import { VoiceSamplePlayback } from '../tts/voice-sample-playback';
 import {
   defaultProviderSecretName,
-  desktopProviderCatalog,
-  loadDesktopLocalProviderSettings,
+  nativeProviderCatalog,
+  loadNativeLocalProviderSettings,
   providerCatalogForScope,
   providerSecretDisplayLabel,
   providerSecretDraftKey,
   providerSettingsForScope,
   replaceProviderSettingsInBundle,
   replaceSecretStatus,
-  saveDesktopLocalProviderSettings,
-} from '../../providers/desktop-provider-catalog';
+  saveNativeLocalProviderSettings,
+} from '../../providers/native-provider-catalog';
 import type { ProviderControlClient } from '../../providers/provider-control-client';
 import type { ProviderCatalogItem, ProviderSecretStatus } from '../../providers/provider-jobs';
 import {
@@ -42,15 +41,14 @@ function providerSampleInputMessage(error: unknown): string | undefined {
 export interface ProviderSettingsControllerInput {
   readonly apiClient?: RemoteApiClient;
   readonly controlClient?: ProviderControlClient;
-  readonly desktopMode: boolean;
-  readonly platformKind: PlatformRuntimeKind;
+  readonly nativeMode: boolean;
   readonly analysisRunning: boolean;
   readonly ttsPlaybackBusy: boolean;
   readonly notify: (message: string, tone: NoticeTone) => void;
 }
 
 export function useProviderSettingsController(input: ProviderSettingsControllerInput) {
-  const initial = createProviderControllerInitialState(input.desktopMode, input.platformKind);
+  const initial = createProviderControllerInitialState(input.nativeMode);
   const [bundle, setBundle] = useState<RemoteProviderSettingsBundle | undefined>(initial.bundle);
   const [catalog, setCatalog] = useState<RemoteProviderCatalog | undefined>(initial.catalog);
   const [drafts, setDrafts] = useState<Partial<Record<Scope, ProviderSettingsDraft>>>(initial.drafts);
@@ -108,7 +106,7 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
     setSecretStatuses([]);
     setSecretDrafts({});
     setVoicesByProvider({});
-    const next = createProviderControllerInitialState(input.desktopMode, input.platformKind);
+    const next = createProviderControllerInitialState(input.nativeMode);
     setBundle(next.bundle);
     setCatalog(next.catalog);
     setDrafts(next.drafts);
@@ -116,7 +114,7 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
       if (epochRef.current === epoch) epochRef.current += 1;
       sampleAudio.stop();
     };
-  }, [input.apiClient, input.controlClient, input.desktopMode, input.platformKind, sampleAudio]);
+  }, [input.apiClient, input.controlClient, input.nativeMode, sampleAudio]);
 
   useEffect(() => {
     if (!input.ttsPlaybackBusy) return;
@@ -158,7 +156,7 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
 
   const refresh = useCallback(
     async (options: { silent?: boolean } = {}) => {
-      if ((!input.apiClient && !input.desktopMode) || loading) return undefined;
+      if ((!input.apiClient && !input.nativeMode) || loading) return undefined;
       if (settingsBusyRef.current || secretBusyRef.current) {
         if (!options.silent) input.notify('진행 중인 provider 작업이 끝난 뒤 새로고침하세요.', 'info');
         return undefined;
@@ -173,8 +171,8 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
             applyBundle(response.settings, response.catalog, response.secretStatuses);
           return response;
         }
-        const settings = loadDesktopLocalProviderSettings(input.platformKind);
-        const baseCatalog = desktopProviderCatalog([], input.platformKind);
+        const settings = loadNativeLocalProviderSettings();
+        const baseCatalog = nativeProviderCatalog([]);
         const nextStatuses = input.controlClient?.getProviderSecretStatus
           ? (
               await Promise.all(
@@ -190,7 +188,7 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
               )
             ).filter((status): status is ProviderSecretStatus => Boolean(status))
           : [];
-        const nextCatalog = desktopProviderCatalog(nextStatuses, input.platformKind);
+        const nextCatalog = nativeProviderCatalog(nextStatuses);
         if (isCurrent(epoch) && dataRevisionRef.current === revision) applyBundle(settings, nextCatalog, nextStatuses);
         return { settings, catalog: nextCatalog, secretStatuses: nextStatuses };
       } catch {
@@ -216,8 +214,8 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
         input.notify('다른 provider 설정을 저장하고 있습니다.', 'info');
         return;
       }
-      if (!input.apiClient && !input.desktopMode) {
-        input.notify('서버 연결 또는 데스크톱 앱에서만 provider 설정을 저장할 수 있습니다.', 'warning');
+      if (!input.apiClient && !input.nativeMode) {
+        input.notify('서버에 연결하거나 Android 앱을 사용하면 엔진 설정을 저장할 수 있습니다.', 'warning');
         return;
       }
       const draft = drafts[scope];
@@ -246,7 +244,7 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
             scope,
           );
         } else {
-          const current = bundleRef.current ?? loadDesktopLocalProviderSettings(input.platformKind);
+          const current = bundleRef.current ?? loadNativeLocalProviderSettings();
           const saved = providerSettingsForScope(current, scope)!;
           const nextSettings: RemoteProviderSettings = {
             ...saved,
@@ -257,14 +255,9 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
             updatedAt: new Date().toISOString(),
           };
           const next = replaceProviderSettingsInBundle(current, nextSettings);
-          saveDesktopLocalProviderSettings(next);
+          saveNativeLocalProviderSettings(next);
           if (!isCurrent(epoch)) return;
-          applyBundle(
-            next,
-            desktopProviderCatalog(statusesRef.current, input.platformKind),
-            statusesRef.current,
-            scope,
-          );
+          applyBundle(next, nativeProviderCatalog(statusesRef.current), statusesRef.current, scope);
         }
         input.notify(
           scope === 'llm_labeling' ? 'LLM provider 설정을 저장했습니다.' : 'TTS provider 설정을 저장했습니다.',
@@ -312,9 +305,7 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
           response.secretStatuses ??
           (response.status ? replaceSecretStatus(statusesRef.current, response.status) : statusesRef.current);
         setSecretStatuses(nextStatuses);
-        setCatalog(
-          response.catalog ?? (input.desktopMode ? desktopProviderCatalog(nextStatuses, input.platformKind) : catalog),
-        );
+        setCatalog(response.catalog ?? (input.nativeMode ? nativeProviderCatalog(nextStatuses) : catalog));
         if (action === 'save')
           setSecretDrafts((current) => {
             const next = { ...current };
@@ -374,14 +365,14 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
     [input, isCurrent],
   );
 
-  const runDesktopLLMSample = useCallback(
+  const runNativeLLMSample = useCallback(
     async (provider: ProviderCatalogItem, draft: ProviderSettingsDraft) => {
-      if (!input.desktopMode || !input.controlClient || llmSampleBusyProvider) return;
+      if (!input.nativeMode || !input.controlClient || llmSampleBusyProvider) return;
       const epoch = epochRef.current;
       setLlmSampleBusyProvider(provider.providerId);
       try {
-        const { runDesktopLLMSampleRequest } = await import('./provider-sample-runner');
-        await runDesktopLLMSampleRequest(provider, draft);
+        const { runNativeLLMSampleRequest } = await import('./provider-sample-runner');
+        await runNativeLLMSampleRequest(provider, draft);
         if (isCurrent(epoch)) input.notify(`${provider.displayName} 샘플 JSON 요청이 성공했습니다.`, 'success');
       } catch (sampleError) {
         if (isCurrent(epoch)) {
@@ -398,17 +389,17 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
     [input, isCurrent, llmSampleBusyProvider],
   );
 
-  const playDesktopTTSSample = useCallback(
+  const playNativeTTSSample = useCallback(
     async (provider: ProviderCatalogItem, draft: ProviderSettingsDraft) => {
-      if (!input.desktopMode || !input.controlClient || input.ttsPlaybackBusy || ttsSampleBusyProvider) return;
+      if (!input.nativeMode || !input.controlClient || input.ttsPlaybackBusy || ttsSampleBusyProvider) return;
       const epoch = epochRef.current;
       const sampleVersion = ++sampleVersionRef.current;
       setTtsSampleBusyProvider(provider.providerId);
       try {
         const played = await sampleAudio.play(async (signal, playBlob) => {
-          const { playDesktopTTSSampleRequest } = await import('./provider-sample-runner');
+          const { playNativeTTSSampleRequest } = await import('./provider-sample-runner');
           signal.throwIfAborted();
-          return playDesktopTTSSampleRequest({
+          return playNativeTTSSampleRequest({
             provider,
             draft,
             voices: voicesByProvider[provider.providerId] ?? [],
@@ -438,17 +429,17 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
     [input, isCurrent, sampleAudio, ttsSampleBusyProvider, voicesByProvider],
   );
 
-  const playDesktopVoiceSample = useCallback(
+  const playNativeVoiceSample = useCallback(
     async (provider: ProviderCatalogItem, draft: ProviderSettingsDraft, text: string, voiceId: string) => {
-      if (!input.desktopMode || !input.controlClient || input.ttsPlaybackBusy || ttsSampleBusyProvider) return false;
+      if (!input.nativeMode || !input.controlClient || input.ttsPlaybackBusy || ttsSampleBusyProvider) return false;
       const epoch = epochRef.current;
       const sampleVersion = ++sampleVersionRef.current;
       setTtsSampleBusyProvider(provider.providerId);
       try {
         return await sampleAudio.play(async (signal, playBlob) => {
-          const { playDesktopTTSSampleRequest } = await import('./provider-sample-runner');
+          const { playNativeTTSSampleRequest } = await import('./provider-sample-runner');
           signal.throwIfAborted();
-          return playDesktopTTSSampleRequest({
+          return playNativeTTSSampleRequest({
             provider,
             draft,
             voices: voicesByProvider[provider.providerId] ?? [],
@@ -464,7 +455,7 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
     [input, isCurrent, sampleAudio, ttsSampleBusyProvider, voicesByProvider],
   );
 
-  const available = Boolean(input.apiClient) || (input.desktopMode && Boolean(input.controlClient));
+  const available = Boolean(input.apiClient) || (input.nativeMode && Boolean(input.controlClient));
   const panelController: ProviderSettingsPanelController = {
     available,
     loading,
@@ -473,11 +464,11 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
     secretStatuses,
     secretDrafts,
     secretBusyKey,
-    desktopMode: input.desktopMode,
+    nativeMode: input.nativeMode,
     analysisRunning: input.analysisRunning,
     hostedTTSBusy: input.ttsPlaybackBusy,
-    desktopLLMSampleBusyProvider: llmSampleBusyProvider,
-    desktopTTSSampleBusyProvider: ttsSampleBusyProvider,
+    nativeLLMSampleBusyProvider: llmSampleBusyProvider,
+    nativeTTSSampleBusyProvider: ttsSampleBusyProvider,
     updateDraft,
     updateSecretDraft: (key, value) => setSecretDrafts((current) => ({ ...current, [key]: value })),
     refresh,
@@ -485,8 +476,8 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
     saveSecret: (scope, providerId, secretName) => runSecretAction('save', scope, providerId, secretName),
     deleteSecret: (scope, providerId, secretName) => runSecretAction('delete', scope, providerId, secretName),
     testSecret: (scope, providerId, secretName) => runSecretAction('test', scope, providerId, secretName),
-    runDesktopLLMSample,
-    playDesktopTTSSample,
+    runNativeLLMSample,
+    playNativeTTSSample,
   };
 
   return {
@@ -499,7 +490,7 @@ export function useProviderSettingsController(input: ProviderSettingsControllerI
     refresh,
     refreshVoices,
     stopSamples,
-    playDesktopVoiceSample,
+    playNativeVoiceSample,
     panelController,
   } as const;
 }

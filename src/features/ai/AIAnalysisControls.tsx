@@ -17,8 +17,8 @@ export function AIAnalysisControls({
   readonly showPrimaryAction: boolean;
 }) {
   const recommendedAction =
-    data.desktopProviderMode && !data.desktopAnalysisDisabled
-      ? { label: '이 화를 기기에서 분석', run: actions.runDesktop }
+    data.nativeProviderMode && !data.nativeAnalysisDisabled
+      ? { label: '이 화를 기기에서 분석', run: actions.runNative }
       : !data.remoteAnalysisDisabled
         ? { label: '이 화를 서버에서 분석', run: actions.runRemote }
         : undefined;
@@ -46,11 +46,11 @@ export function AIAnalysisControls({
                 <Wand2 size={18} /> 로컬 Mock
               </button>
             )}
-            {data.desktopProviderMode && (
+            {data.nativeProviderMode && (
               <button
                 className="ghost-btn"
-                onClick={() => void actions.runDesktop()}
-                disabled={data.desktopAnalysisDisabled}
+                onClick={() => void actions.runNative()}
+                disabled={data.nativeAnalysisDisabled}
               >
                 <Wand2 size={18} /> 기기 분석
               </button>

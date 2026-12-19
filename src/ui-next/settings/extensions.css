@@ -24,16 +24,6 @@
 
 /* ───────── header ───────── */
 
-.un-ext-target {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--un-text-2);
-  font-size: 14px;
-  font-weight: 600;
-}
-
 .un-ext-head {
   display: flex;
   align-items: center;

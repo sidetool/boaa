@@ -198,7 +198,7 @@ for (const file of collectFiles(serverRoot)) {
   }
 }
 
-for (const relativeFile of ['scripts/desktop-vertex-contract-smoke.ts', 'scripts/test-novel-llm-labeling-smoke.ts']) {
+for (const relativeFile of ['scripts/test-novel-llm-labeling-smoke.ts']) {
   const file = path.join(workspaceRoot, relativeFile);
   if (!fs.existsSync(file)) continue;
   for (const { specifier, typeOnly } of moduleReferences(file)) {

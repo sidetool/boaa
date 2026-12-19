@@ -25,11 +25,10 @@ import { preparePlainTTSChapterOpening, paragraphAtPlaybackIndex } from './provi
 import { useReaderWakeLockOwner } from './features/reader-settings/use-reader-device-controls';
 import { createDocumentTextStore } from './storage/document-text-store';
 import { createHostedTTSOfflineStore } from './storage/hosted-tts-offline-cache';
-import { readBrandStorage, writeBrandStorage } from '@boaa/extension-contracts/brand-compat';
 import { fixedDocumentOffset } from './features/fixed-document/fixed-document-position';
 import { sourceLibraryOutline } from './features/external-sources/source-library-outline';
 import { openSourceLibraryChapter } from './features/external-sources/source-library-reader-model';
-import { uiNextAppClass, usesAppHistory } from './ui-next/app-presentation';
+import { uiNextAppClass } from './ui-next/app-presentation';
 import { usePlainTTS } from './features/tts/usePlainTTS';
 import { buildPlainTTSItems, preparePlainTTSBatch } from './providers/plain-tts';
 import { useFixedDocumentTTSPreparation } from './features/tts/useFixedDocumentTTSPreparation';
@@ -209,12 +208,12 @@ import { buildCharacterGraphReview } from './providers/character-graph-review';
 import { ttsRenderSpecHash } from './providers/tts-render-spec';
 import { catalogProviderReady, providerReadinessLabel } from './providers/provider-settings-ui';
 import {
-  desktopProviderCatalog,
-  loadDesktopLocalProviderSettings,
+  nativeProviderCatalog,
+  loadNativeLocalProviderSettings,
   nativeLocalLLMProviderIds,
   providerCatalogForScope,
   providerSettingsForScope,
-} from './providers/desktop-provider-catalog';
+} from './providers/native-provider-catalog';
 import type { CharacterGraph } from './providers/ai';
 import type { BookAIWorkflowReviewItem } from './providers/book-ai-workflow-review';
 import type { TTSStatus, TTSVoice } from './providers/tts';
@@ -235,8 +234,6 @@ import { LibraryFolderLocalStateStore } from './library-folders/local-state';
 import { ExternalSourceLocalStateStore } from './external-sources/local-state';
 import { AppExternalSourceRegistry } from './external-sources/app-external-source-registry';
 import { compositeSourceRegistry } from './external-sources/composite-source-registry';
-import { LocalInstalledExtensions } from './extensions/packages/local-installed-extensions';
-import { NativePackageExecution } from './platform/tauri/native-package-execution';
 import type { InstalledExtensionManager } from './extensions/packages/installed-extension-manager';
 import { RemoteInstalledExtensions } from './extensions/packages/remote-installed-extensions';
 import { RemoteDocumentAnnotationRepository } from './repositories/remote-document-annotation-repository';
@@ -417,25 +414,9 @@ export default function App() {
   const localStatic = product?.kind === 'local-static';
   const canUseProviders = readerRuntime.session?.context.capabilities.useProviders !== false;
   const sourceApiClient = dedicatedSourceApiClient ?? providerApiClient;
-  const [desktopSourceTarget, setDesktopSourceTarget] = useState<'device' | 'server'>(() => {
-    try {
-      return readBrandStorage(globalThis.localStorage, 'boaa.desktopSourceTarget.v1') === 'server'
-        ? 'server'
-        : 'device';
-    } catch {
-      return 'device';
-    }
-  });
-  const canChooseDesktopSourceTarget =
-    platformRuntime.kind === 'tauri-desktop' && readerRuntime.mode === 'local' && Boolean(sourceApiClient);
   const installedExtensions = useMemo<InstalledExtensionManager | undefined>(
-    () =>
-      sourceApiClient && (!canChooseDesktopSourceTarget || desktopSourceTarget === 'server')
-        ? new RemoteInstalledExtensions(sourceApiClient)
-        : platformRuntime.kind === 'tauri-desktop'
-          ? new LocalInstalledExtensions(new NativePackageExecution())
-          : undefined,
-    [sourceApiClient, platformRuntime.kind, canChooseDesktopSourceTarget, desktopSourceTarget],
+    () => (sourceApiClient ? new RemoteInstalledExtensions(sourceApiClient) : undefined),
+    [sourceApiClient],
   );
   const installedSnapshot = useSyncExternalStore(
     installedExtensions?.subscribe ?? (() => () => {}),
@@ -486,7 +467,7 @@ export default function App() {
     () => (remoteApiClient ? new RemoteDocumentAnnotationRepository(remoteApiClient) : undefined),
     [remoteApiClient],
   );
-  const isDesktopProviderRuntime = providerExecutionRuntime === 'desktop';
+  const isNativeProviderRuntime = providerExecutionRuntime === 'native';
   const localDeviceId = useMemo(() => getOrCreateRemoteDeviceId(), []);
   const documentIo = useMemo(() => createPlatformDocumentIo(platformRuntime), [platformRuntime]);
   const libraryFolderState = useMemo(
@@ -681,10 +662,6 @@ export default function App() {
       remoteFiles,
       externalSourceBrokerRevision,
     ],
-  );
-  const desktopLocalLLMProviderIds = useMemo(
-    () => new Set<string>(nativeLocalLLMProviderIds(platformRuntime.kind)),
-    [platformRuntime.kind],
   );
   const [segments, setSegmentsState] = useState<LabeledSegment[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
@@ -1261,8 +1238,7 @@ export default function App() {
   const providerSettings = useProviderSettingsController({
     apiClient: providerApiClient,
     controlClient: providerControlClient,
-    desktopMode: isDesktopProviderRuntime,
-    platformKind: platformRuntime.kind,
+    nativeMode: isNativeProviderRuntime,
     analysisRunning: remoteAnalysisRunning,
     ttsPlaybackBusy: ttsPlaying || hostedTTSBusy,
     notify: showToast,
@@ -2221,10 +2197,10 @@ export default function App() {
   }, [apiAuthTokenDraft, readerRuntime.mode, retryAppBootstrap, retrySyncNow, showToast]);
 
   useEffect(() => {
-    if (!providerApiClient && !isDesktopProviderRuntime) return;
+    if (!providerApiClient && !isNativeProviderRuntime) return;
     if (!addonOpen || (addonTab !== BOAA_AI_ADDON_ID && addonTab !== 'tts')) return;
     if (providerSettingsLoading) return;
-    if (providerSettingsBundle && !(isDesktopProviderRuntime && providerSecretStatuses.length === 0)) return;
+    if (providerSettingsBundle && !(isNativeProviderRuntime && providerSecretStatuses.length === 0)) return;
     const autoLoadKey = `${providerExecutionRuntime}:${platformRuntime.kind}`;
     if (providerSettingsAutoLoadKeyRef.current === autoLoadKey) return;
     providerSettingsAutoLoadKeyRef.current = autoLoadKey;
@@ -2232,7 +2208,7 @@ export default function App() {
   }, [
     addonOpen,
     addonTab,
-    isDesktopProviderRuntime,
+    isNativeProviderRuntime,
     providerApiClient,
     providerExecutionRuntime,
     providerSecretStatuses.length,
@@ -2354,8 +2330,8 @@ export default function App() {
       : 'ready';
   const activeSystemVoiceProfiles = voiceProfiles.filter((profile) => profile.providerId === 'system');
   const hostedProviderMode = Boolean(providerApiClient);
-  const desktopProviderMode = isDesktopProviderRuntime && Boolean(providerControlClient);
-  const providerSettingsMode = hostedProviderMode || desktopProviderMode;
+  const nativeProviderMode = isNativeProviderRuntime && Boolean(providerControlClient);
+  const providerSettingsMode = hostedProviderMode || nativeProviderMode;
   const llmDraft = providerSettingsDrafts.llm_labeling;
   const ttsSynthesisDraft = providerSettingsDrafts.tts_synthesis;
   const llmProviders = providerCatalogForScope(providerCatalog, 'llm_labeling');
@@ -2420,21 +2396,17 @@ export default function App() {
   };
   const llmProviderBlocked = Boolean(selectedLLMProvider && !catalogProviderReady(selectedLLMProvider));
   const remoteAnalysisProviderBlocked = Boolean(hostedProviderMode && llmProviderBlocked);
-  const desktopAnalysisProviderBlocked = Boolean(desktopProviderMode && llmProviderBlocked);
+  const nativeAnalysisProviderBlocked = Boolean(nativeProviderMode && llmProviderBlocked);
   const remoteAnalysisDisabled =
     !hostedProviderMode || remoteAnalysisRunning || !selectedNovel || !currentChapter || remoteAnalysisProviderBlocked;
-  const desktopAnalysisDisabled =
-    !desktopProviderMode ||
-    remoteAnalysisRunning ||
-    !selectedNovel ||
-    !currentChapter ||
-    desktopAnalysisProviderBlocked;
+  const nativeAnalysisDisabled =
+    !nativeProviderMode || remoteAnalysisRunning || !selectedNovel || !currentChapter || nativeAnalysisProviderBlocked;
   const providerAnalysisDisabled =
     !providerSettingsMode ||
     remoteAnalysisRunning ||
     !selectedNovel ||
     !currentChapter ||
-    (hostedProviderMode ? remoteAnalysisProviderBlocked : desktopAnalysisProviderBlocked);
+    (hostedProviderMode ? remoteAnalysisProviderBlocked : nativeAnalysisProviderBlocked);
   const bundleAnalysisChapters = useMemo(
     () => chaptersForBundleAnalysis(chapters, currentChapter),
     [chapters, currentChapter],
@@ -2509,7 +2481,7 @@ export default function App() {
     !providerSettingsMode ||
     remoteAnalysisRunning ||
     !selectedNovel ||
-    (hostedProviderMode ? remoteAnalysisProviderBlocked : desktopAnalysisProviderBlocked) ||
+    (hostedProviderMode ? remoteAnalysisProviderBlocked : nativeAnalysisProviderBlocked) ||
     !graphReview ||
     Boolean(graphReview.parseError) ||
     graphReview.reviewedGraph.characters.length === 0;
@@ -2550,7 +2522,7 @@ export default function App() {
     running: bookAIWorkflowRunning,
     anotherAnalysisRunning: remoteAnalysisRunning,
     providerBlocked:
-      bookAITTSPreparationRunner?.runtime === 'native' ? desktopAnalysisProviderBlocked : remoteAnalysisProviderBlocked,
+      bookAITTSPreparationRunner?.runtime === 'native' ? nativeAnalysisProviderBlocked : remoteAnalysisProviderBlocked,
   });
   useEffect(() => {
     setGraphReviewExcludedCharacterIds(new Set());
@@ -2586,8 +2558,8 @@ export default function App() {
           return true;
         });
       }
-      if (desktopProviderMode && selectedHostedTTSProvider?.providerId === profile.providerId && ttsSynthesisDraft) {
-        return providerSettings.playDesktopVoiceSample(
+      if (nativeProviderMode && selectedHostedTTSProvider?.providerId === profile.providerId && ttsSynthesisDraft) {
+        return providerSettings.playNativeVoiceSample(
           selectedHostedTTSProvider,
           ttsSynthesisDraft,
           text,
@@ -2641,7 +2613,7 @@ export default function App() {
       return false;
     },
     [
-      desktopProviderMode,
+      nativeProviderMode,
       hostedProviderMode,
       currentChapter,
       providerApiClient,
@@ -2847,26 +2819,26 @@ export default function App() {
     onError: (message) => showToast(message, 'warning'),
   });
   const hostedTTSPlaybackReady =
-    (hostedProviderMode || desktopProviderMode) && Boolean(selectedHostedTTSProvider) && hostedVoiceProfiles.length > 0;
+    (hostedProviderMode || nativeProviderMode) && Boolean(selectedHostedTTSProvider) && hostedVoiceProfiles.length > 0;
   const selectedTTSPlaybackReady = plainMode
     ? plainServerSelected && (plainTTS.ready || !!audiobookPort)
     : hostedTTSPlaybackReady;
   const hostedTTSWarmupDisabled =
-    !(hostedProviderMode || (desktopProviderMode && ttsCacheGateway && selectedNovel?.activeContentRevisionId)) ||
+    !(hostedProviderMode || (nativeProviderMode && ttsCacheGateway && selectedNovel?.activeContentRevisionId)) ||
     !hostedTTSPlaybackReady ||
     hostedTTSBusy ||
     !currentChapter;
   const bookAIWorkflowWarmupDisabled = !bookAIWorkflowLabelVoiceReady || hostedTTSWarmupDisabled;
   const bookAIWorkflowCacheReady = activeBookAIWorkflowTtsCacheReadiness?.ok === true;
   const nativeTTSCacheAvailable = Boolean(
-    desktopProviderMode && ttsCacheGateway && activeBookAIWorkflow && selectedNovel?.activeContentRevisionId,
+    nativeProviderMode && ttsCacheGateway && activeBookAIWorkflow && selectedNovel?.activeContentRevisionId,
   );
   const loadNativeTTSCacheContext = async () => {
     const module = await import('./features/tts/native-tts-cache-controller');
     return {
       module,
       input: module.createNativeTTSCacheControllerInput(
-        [desktopProviderMode, ttsCacheGateway],
+        [nativeProviderMode, ttsCacheGateway],
         [selectedNovel, chapters, currentChapter, segments, characters, readerRepository, cachedParagraphById],
         [
           hostedVoiceProfiles,
@@ -2963,24 +2935,21 @@ export default function App() {
   const retryBookAIWorkflow = bookAIWorkflowController.retry;
   const cancelBookAIWorkflow = bookAIWorkflowController.cancel;
   const refreshBookAIWorkflowStatus = bookAIWorkflowController.refreshStatus;
-  const refreshBookAIWorkflowTTSCacheReadiness = desktopProviderMode
+  const refreshBookAIWorkflowTTSCacheReadiness = nativeProviderMode
     ? async (silent = false) => {
         const { module, input } = await loadNativeTTSCacheContext();
         return module.refreshNativeTTSCacheReadiness(input, { silent });
       }
     : bookAIWorkflowController.refreshCacheReadiness;
 
-  const resolveDesktopAIProvider = async () => {
-    if (!desktopProviderMode) return undefined;
+  const resolveNativeAIProvider = async () => {
+    if (!nativeProviderMode) return undefined;
     const llmSettings =
-      providerSettingsForScope(providerSettingsBundle, 'llm_labeling') ??
-      loadDesktopLocalProviderSettings(platformRuntime.kind).llmLabeling;
+      providerSettingsForScope(providerSettingsBundle, 'llm_labeling') ?? loadNativeLocalProviderSettings().llmLabeling;
     const providerId = llmSettings.defaultProviderId || 'openai';
     const catalogProvider =
       llmProviders.find((provider) => provider.providerId === providerId) ??
-      desktopProviderCatalog(providerSecretStatuses, platformRuntime.kind).aiProviders.find(
-        (provider) => provider.providerId === providerId,
-      );
+      nativeProviderCatalog(providerSecretStatuses).aiProviders.find((provider) => provider.providerId === providerId);
     if (!catalogProvider || !catalogProviderReady(catalogProvider)) {
       showToast(
         catalogProvider ? `${catalogProvider.displayName} 키를 먼저 저장하세요.` : '기기 로컬 provider를 선택하세요.',
@@ -2988,13 +2957,9 @@ export default function App() {
       );
       return undefined;
     }
-    if (!desktopLocalLLMProviderIds.has(providerId)) {
-      const supported =
-        platformRuntime.kind === 'tauri-mobile'
-          ? 'OpenAI, Gemini API, Claude API'
-          : 'OpenAI, Gemini API, Gemini Vertex, Claude API';
+    if (!nativeLocalLLMProviderIds().some((id) => id === providerId)) {
       showToast(
-        `기기 로컬 실행은 현재 ${supported}를 지원합니다. Gemini Agent Platform과 Android Vertex 파일 인증은 connected 서버 모드를 사용하세요.`,
+        '기기에서는 OpenAI, Gemini API, Claude API를 사용할 수 있습니다. Vertex는 서버에 연결해 사용하세요.',
         'warning',
       );
       return undefined;
@@ -3009,23 +2974,23 @@ export default function App() {
       return undefined;
     }
     const providerOptions = llmSettings.providerOptionsByProvider[providerId] ?? {};
-    const { DesktopStructuredJsonAIProvider, desktopStructuredJsonProviderName } =
-      await import('./providers/desktop-structured-json-provider');
+    const { NativeStructuredJsonAIProvider, nativeStructuredJsonProviderName } =
+      await import('./providers/native-structured-json-provider');
     return {
       providerId,
       modelId,
       providerOptions,
       catalogProvider,
-      provider: new DesktopStructuredJsonAIProvider({
+      provider: new NativeStructuredJsonAIProvider({
         providerId,
-        displayName: desktopStructuredJsonProviderName(providerId),
+        displayName: nativeStructuredJsonProviderName(providerId),
         modelId,
         providerOptions,
       }),
     };
   };
 
-  const createDesktopAnalysisJobState = async (
+  const createNativeAnalysisJobState = async (
     type: RemoteProviderJob['type'],
     input: {
       bookId: string;
@@ -3041,6 +3006,7 @@ export default function App() {
     const inputHash = providerRequestIntegrityHash(input.inputHashMaterial);
     return {
       id: providerJobId({
+        // Keep the original namespace for existing Android job identities.
         userId: `desktop:${platformRuntime.kind}`,
         novelId: input.bookId,
         chapterId: input.chapterId,
@@ -3056,9 +3022,9 @@ export default function App() {
       modelId: input.modelId,
       inputHash,
       status: 'running',
-      stage: 'desktop_local',
+      stage: 'native_local',
       progress: jsonValue({
-        source: platformRuntime.kind === 'tauri-mobile' ? 'android_secure_store' : 'desktop_secure_store',
+        source: 'android_secure_store',
         ...input.progress,
       }),
       createdAt: startedAt,
@@ -3067,7 +3033,7 @@ export default function App() {
     };
   };
 
-  const completeDesktopAnalysisJobState = (
+  const completeNativeAnalysisJobState = (
     execution: AnalysisExecutionToken,
     job: RemoteProviderJob,
     progress?: Record<string, unknown>,
@@ -3086,7 +3052,7 @@ export default function App() {
     });
   };
 
-  const failDesktopAnalysisJobState = (
+  const failNativeAnalysisJobState = (
     execution: AnalysisExecutionToken,
     job: RemoteProviderJob,
     message: string,
@@ -3151,14 +3117,14 @@ export default function App() {
     }
   };
 
-  const runDesktopAnalysisJob = async () => {
-    if (!desktopProviderMode || !selectedNovel || !currentChapter) return;
+  const runNativeAnalysisJob = async () => {
+    if (!nativeProviderMode || !selectedNovel || !currentChapter) return;
     const bookId = selectedNovel.id;
     const chapterId = currentChapter.id;
-    const resolvedProvider = await resolveDesktopAIProvider();
+    const resolvedProvider = await resolveNativeAIProvider();
     if (!resolvedProvider) return;
     const { providerId, modelId, providerOptions, provider } = resolvedProvider;
-    const job = await createDesktopAnalysisJobState('chapter_segment_labeling', {
+    const job = await createNativeAnalysisJobState('chapter_segment_labeling', {
       bookId,
       chapterId,
       providerId,
@@ -3264,7 +3230,7 @@ export default function App() {
         setCharacters(nextCharacters);
         setSelectedNovel(nextNovel);
         setReaderMode('analysis');
-        completeDesktopAnalysisJobState(execution, job, {
+        completeNativeAnalysisJobState(execution, job, {
           segmentCount: result.segments.length,
           characterCount: result.characters.length,
           validation: validation.summary,
@@ -3272,33 +3238,30 @@ export default function App() {
           relationCount: characterRelations.length,
           correctionCount: userCorrections.length,
         });
-        showToast('Desktop AI 라벨링 결과를 반영했습니다.', 'success');
+        showToast('기기 AI 라벨링 결과를 반영했습니다.', 'success');
       }
     } catch (error) {
       if (isAbortError(error)) return;
       const message = error instanceof Error ? error.message : String(error);
-      failDesktopAnalysisJobState(execution, job, message);
-      showToast(`Desktop AI 분석 실패: ${message}`, 'danger');
+      failNativeAnalysisJobState(execution, job, message);
+      showToast(`기기 AI 분석 실패: ${message}`, 'danger');
     } finally {
       analysisExecutionController.finish(execution);
     }
   };
 
-  const runDesktopLabelRepairJob = async () => {
-    if (!desktopProviderMode || !selectedNovel || !currentChapter || segments.length === 0) return;
+  const runNativeLabelRepairJob = async () => {
+    if (!nativeProviderMode || !selectedNovel || !currentChapter || segments.length === 0) return;
     const bookId = selectedNovel.id;
     const chapterId = currentChapter.id;
-    const resolvedProvider = await resolveDesktopAIProvider();
+    const resolvedProvider = await resolveNativeAIProvider();
     if (!resolvedProvider) return;
     const { providerId, modelId, providerOptions, provider } = resolvedProvider;
     if (!provider.repairChapterLabels) {
-      showToast(
-        `${resolvedProvider.catalogProvider.displayName}는 Desktop 라벨 repair를 지원하지 않습니다.`,
-        'warning',
-      );
+      showToast(`${resolvedProvider.catalogProvider.displayName}는 기기 라벨 repair를 지원하지 않습니다.`, 'warning');
       return;
     }
-    const job = await createDesktopAnalysisJobState('chapter_label_repair', {
+    const job = await createNativeAnalysisJobState('chapter_label_repair', {
       bookId,
       chapterId,
       providerId,
@@ -3387,7 +3350,7 @@ export default function App() {
         setCharacters(result.characters.length > 0 ? result.characters : knownCharacters);
         if (freshNovel) setSelectedNovel(freshNovel);
         setReaderMode('analysis');
-        completeDesktopAnalysisJobState(execution, job, {
+        completeNativeAnalysisJobState(execution, job, {
           segmentCount: result.segments.length,
           characterCount: result.characters.length,
           inputValidation: inputValidation.summary,
@@ -3400,7 +3363,7 @@ export default function App() {
         });
         showToast(
           !inputValidation.ok || !inputQuality.ok
-            ? 'Desktop 라벨 repair 결과를 반영했습니다.'
+            ? '기기 라벨 repair 결과를 반영했습니다.'
             : '현재 라벨은 repair가 필요한 오류 없이 검증됐습니다.',
           'success',
         );
@@ -3408,29 +3371,29 @@ export default function App() {
     } catch (error) {
       if (isAbortError(error)) return;
       const message = error instanceof Error ? error.message : String(error);
-      failDesktopAnalysisJobState(execution, job, message);
-      showToast(`Desktop 라벨 repair 실패: ${message}`, 'danger');
+      failNativeAnalysisJobState(execution, job, message);
+      showToast(`기기 라벨 repair 실패: ${message}`, 'danger');
     } finally {
       analysisExecutionController.finish(execution);
     }
   };
 
-  const runDesktopBundleAnalysisJob = async () => {
-    if (!desktopProviderMode || !selectedNovel || !currentChapter || bundleAnalysisChapters.length === 0) return;
+  const runNativeBundleAnalysisJob = async () => {
+    if (!nativeProviderMode || !selectedNovel || !currentChapter || bundleAnalysisChapters.length === 0) return;
     const bookId = selectedNovel.id;
     const chapterIds = bundleAnalysisChapters.map((chapter) => chapter.id);
-    const resolvedProvider = await resolveDesktopAIProvider();
+    const resolvedProvider = await resolveNativeAIProvider();
     if (!resolvedProvider) return;
     const { providerId, modelId, providerOptions, provider } = resolvedProvider;
     if (!provider.analyzeCharacterBundle) {
       showToast(
-        `${resolvedProvider.catalogProvider.displayName}는 Desktop 묶음 인물 분석을 지원하지 않습니다.`,
+        `${resolvedProvider.catalogProvider.displayName}는 기기 묶음 인물 분석을 지원하지 않습니다.`,
         'warning',
       );
       return;
     }
     const bundleId = characterAnalysisBundleId(bookId, chapterIds);
-    const job = await createDesktopAnalysisJobState('character_bundle_analysis', {
+    const job = await createNativeAnalysisJobState('character_bundle_analysis', {
       bookId,
       providerId,
       modelId,
@@ -3497,21 +3460,21 @@ export default function App() {
       analysisExecutionController.publishJob(execution, finishedJob);
       analysisExecutionController.publishBundleJob(execution, finishedJob);
       showToast(
-        `Desktop 묶음 분석 완료: 후보 ${result.discoveredGraph.characters.length}명, 관계 ${result.discoveredGraph.relations.length}개`,
+        `기기 묶음 분석 완료: 후보 ${result.discoveredGraph.characters.length}명, 관계 ${result.discoveredGraph.relations.length}개`,
         'success',
       );
     } catch (error) {
       if (isAbortError(error)) return;
       const message = error instanceof Error ? error.message : String(error);
-      failDesktopAnalysisJobState(execution, job, message);
-      showToast(`Desktop 묶음 인물 분석 실패: ${message}`, 'danger');
+      failNativeAnalysisJobState(execution, job, message);
+      showToast(`기기 묶음 인물 분석 실패: ${message}`, 'danger');
     } finally {
       analysisExecutionController.finish(execution);
     }
   };
 
-  const runDesktopGraphMergeJob = async () => {
-    if (!desktopProviderMode || !selectedNovel || !lastBundleAnalysisJob) return;
+  const runNativeGraphMergeJob = async () => {
+    if (!nativeProviderMode || !selectedNovel || !lastBundleAnalysisJob) return;
     const bookId = selectedNovel.id;
     const summary = bundleAnalysisJobSummary(lastBundleAnalysisJob);
     if (!summary.discoveredGraph) {
@@ -3529,14 +3492,14 @@ export default function App() {
       showToast('병합할 후보가 모두 제외되었습니다.', 'warning');
       return;
     }
-    const resolvedProvider = await resolveDesktopAIProvider();
+    const resolvedProvider = await resolveNativeAIProvider();
     if (!resolvedProvider) return;
     const { providerId, modelId, providerOptions, provider } = resolvedProvider;
     if (!provider.mergeCharacterGraph) {
-      showToast(`${resolvedProvider.catalogProvider.displayName}는 Desktop 후보 병합을 지원하지 않습니다.`, 'warning');
+      showToast(`${resolvedProvider.catalogProvider.displayName}는 기기 후보 병합을 지원하지 않습니다.`, 'warning');
       return;
     }
-    const job = await createDesktopAnalysisJobState('character_graph_merge', {
+    const job = await createNativeAnalysisJobState('character_graph_merge', {
       bookId,
       providerId,
       modelId,
@@ -3586,19 +3549,19 @@ export default function App() {
         setVoiceProfiles(loadedVoiceProfiles);
         const freshNovel = await readerRepository.getNovel(bookId);
         if (freshNovel) setSelectedNovel(freshNovel);
-        completeDesktopAnalysisJobState(execution, job, {
+        completeNativeAnalysisJobState(execution, job, {
           characterCount: graph.characters.length,
           relationCount: graph.relations.length,
           correctionCount: userCorrections.length,
           sourceContext,
         });
-        showToast('Desktop 후보 그래프를 등장인물 목록에 병합했습니다.', 'success');
+        showToast('기기 후보 그래프를 등장인물 목록에 병합했습니다.', 'success');
       }
     } catch (error) {
       if (isAbortError(error)) return;
       const message = error instanceof Error ? error.message : String(error);
-      failDesktopAnalysisJobState(execution, job, message);
-      showToast(`Desktop 등장인물 그래프 병합 실패: ${message}`, 'danger');
+      failNativeAnalysisJobState(execution, job, message);
+      showToast(`기기 등장인물 그래프 병합 실패: ${message}`, 'danger');
     } finally {
       analysisExecutionController.finish(execution);
     }
@@ -3952,7 +3915,7 @@ export default function App() {
     notify: showToast,
   });
 
-  const playDesktopTtsSegment = async (
+  const playNativeTtsSegment = async (
     playable: PlayableTtsSegment,
     paragraph: Paragraph,
     sessionId: number,
@@ -3960,7 +3923,7 @@ export default function App() {
   ): Promise<boolean> => {
     const contentRevision = selectedNovel?.activeContentRevisionId;
     if (
-      !desktopProviderMode ||
+      !nativeProviderMode ||
       !ttsCacheGateway ||
       !contentRevision ||
       !selectedHostedTTSProvider ||
@@ -3985,7 +3948,7 @@ export default function App() {
     });
     if (!cacheRequest) return false;
 
-    const operation = ttsExecutionController.beginHostedPlayback(sessionId, '데스크톱 합성 중');
+    const operation = ttsExecutionController.beginHostedPlayback(sessionId, '기기 합성 중');
     if (!operation) return true;
     try {
       const { nativeTTSCacheRenderInput } = await import('./features/tts/native-tts-cache-request');
@@ -4011,7 +3974,7 @@ export default function App() {
         return false;
       }
       ttsExecutionController.setHostedStatus(operation, '시스템 TTS 대체');
-      showToast(`데스크톱 TTS 실패, 시스템 TTS로 이어갑니다: ${message}`, 'warning');
+      showToast(`기기 TTS 실패, 시스템 TTS로 이어갑니다: ${message}`, 'warning');
       return false;
     } finally {
       ttsExecutionController.finishOperation(operation);
@@ -4024,7 +3987,7 @@ export default function App() {
     sessionId: number,
   ): Promise<void> => {
     if (ttsPlaybackSettings.offlineOnly) return;
-    if (desktopProviderMode && playable && paragraph) {
+    if (nativeProviderMode && playable && paragraph) {
       const contentRevision = selectedNovel?.activeContentRevisionId;
       if (!ttsCacheGateway || !contentRevision || !selectedHostedTTSProvider || !currentChapter) return;
       const { buildHostedTTSCacheRequest } = await import('./providers/hosted-tts-playback');
@@ -4165,7 +4128,7 @@ export default function App() {
     sourceSegments: LabeledSegment[] = segments,
     options: { skipConnectedPreflight?: boolean } = {},
   ): Promise<boolean> => {
-    if (desktopProviderMode) return playDesktopTtsSegment(playable, paragraph, sessionId);
+    if (nativeProviderMode) return playNativeTtsSegment(playable, paragraph, sessionId);
     if (!currentChapter || !hostedTTSPlaybackReady) return false;
     const paragraphChapter = chapters.find((chapter) => chapter.id === paragraph.chapterId);
     const { buildHostedTTSCacheRequest } = await import('./providers/hosted-tts-playback');
@@ -4282,9 +4245,9 @@ export default function App() {
     novel: selectedNovel,
     currentChapter,
     chapters,
-    ready: hostedTTSPlaybackReady && (!desktopProviderMode || Boolean(ttsCacheGateway)),
+    ready: hostedTTSPlaybackReady && (!nativeProviderMode || Boolean(ttsCacheGateway)),
     wholeBookReady: voiceProductWholeBookReady,
-    native: desktopProviderMode,
+    native: nativeProviderMode,
     loadNativeContext: loadNativeTTSCacheContext,
     transport: providerApiClient ? { client: providerApiClient, cache: hostedTTSOfflineCache } : undefined,
     voices: {
@@ -4674,7 +4637,7 @@ export default function App() {
           : undefined,
       canPrefetchHostedSegment:
         !plainMode && hostedTTSPlaybackReady && !ttsPlaybackSettings.offlineOnly
-          ? desktopProviderMode
+          ? nativeProviderMode
             ? () => true
             : (_playable, paragraph) =>
                 ensureConnectedProviderServerBookAttached(paragraph.novelId, [paragraph.chapterId], { silent: true })
@@ -5046,7 +5009,7 @@ export default function App() {
           },
         }
       : undefined,
-    backend: desktopProviderMode
+    backend: nativeProviderMode
       ? { native: true, gateway: ttsCacheGateway }
       : {
           native: false,
@@ -5134,7 +5097,7 @@ export default function App() {
     }
     const sortedDocumentChapters = [...chapters].sort((left, right) => left.index - right.index);
     const sessionTarget = `fixed_document_${selectedNovel.id}`;
-    const hostedFixedDocumentMode = !desktopProviderMode && hostedTTSPlaybackReady && Boolean(providerApiClient);
+    const hostedFixedDocumentMode = !nativeProviderMode && hostedTTSPlaybackReady && Boolean(providerApiClient);
     let hostedFixedDocumentReady = hostedFixedDocumentMode;
     if (hostedFixedDocumentMode && !ttsPlaybackSettings.offlineOnly) {
       const chapterIds = [
@@ -5192,8 +5155,8 @@ export default function App() {
         ttsExecutionController.setItemActive(sessionId, true);
         try {
           let providerPlayed = false;
-          if (desktopProviderMode && hostedTTSPlaybackReady) {
-            providerPlayed = await playDesktopTtsSegment(playable, paragraph, sessionId, [sourceSegment]);
+          if (nativeProviderMode && hostedTTSPlaybackReady) {
+            providerPlayed = await playNativeTtsSegment(playable, paragraph, sessionId, [sourceSegment]);
           } else if (hostedFixedDocumentMode && (ttsPlaybackSettings.offlineOnly || hostedFixedDocumentReady)) {
             if (!ttsPlaybackSettings.offlineOnly && !uploadedTextRevisions.has(block.revisionId)) {
               const source = revisionById.get(block.revisionId);
@@ -5468,7 +5431,7 @@ export default function App() {
   const closeActiveAppLayer = () => Boolean(dismissTopAppBackLayer(appBackLayers));
 
   useAppBrowserNavigation({
-    enabled: usesAppHistory(platformRuntime.kind) && startupSettled,
+    enabled: startupSettled,
     workspace: bookWorkspace,
     state: bookWorkspaceState,
     sources: externalSourceFeature,
@@ -5749,7 +5712,7 @@ export default function App() {
     },
     characterBundleAnalysis: {
       enabled: !bundleAnalysisDisabled,
-      run: () => (desktopProviderMode ? runDesktopBundleAnalysisJob() : runRemoteBundleAnalysisJob()),
+      run: () => (nativeProviderMode ? runNativeBundleAnalysisJob() : runRemoteBundleAnalysisJob()),
     },
   };
   const managedBookWorkflowSurface =
@@ -5787,8 +5750,8 @@ export default function App() {
           workflow: aiWorkflowPanelData,
           analysis: {
             showDeveloperTools: SHOW_DEVELOPER_AI_TOOLS,
-            desktopProviderMode,
-            desktopAnalysisDisabled,
+            nativeProviderMode,
+            nativeAnalysisDisabled,
             remoteAnalysisDisabled,
             labelRepairDisabled,
             graphMergeDisabled,
@@ -5864,11 +5827,11 @@ export default function App() {
           workflow: aiWorkflowPanelActions,
           analysis: {
             runMock: runMockAnalysis,
-            runDesktop: runDesktopAnalysisJob,
+            runNative: runNativeAnalysisJob,
             runRemote: runRemoteAnalysisJob,
-            repairLabels: () => (desktopProviderMode ? runDesktopLabelRepairJob() : runRemoteLabelRepairJob()),
+            repairLabels: () => (nativeProviderMode ? runNativeLabelRepairJob() : runRemoteLabelRepairJob()),
             runWorkflow: runTrustedAnalysisWorkflow,
-            mergeGraph: () => (desktopProviderMode ? runDesktopGraphMergeJob() : runRemoteGraphMergeJob()),
+            mergeGraph: () => (nativeProviderMode ? runNativeGraphMergeJob() : runRemoteGraphMergeJob()),
           },
           graphReview: {
             toggleCandidate: toggleGraphReviewCandidate,
@@ -6496,19 +6459,6 @@ export default function App() {
                     key={installedExtensions.target}
                     manager={installedExtensions}
                     updatesRequest={updatesRequest}
-                    sourceTarget={canChooseDesktopSourceTarget ? desktopSourceTarget : undefined}
-                    onSourceTargetChange={
-                      canChooseDesktopSourceTarget
-                        ? (target) => {
-                            setDesktopSourceTarget(target);
-                            try {
-                              writeBrandStorage(globalThis.localStorage, 'boaa.desktopSourceTarget.v1', target);
-                            } catch {
-                              // The current session still uses the selected target.
-                            }
-                          }
-                        : undefined
-                    }
                     suwayomi={
                       externalSourceFeature.sources.find((source) => source.id === SUWAYOMI_EXTERNAL_SOURCE_ID)
                         ?.extensionManager

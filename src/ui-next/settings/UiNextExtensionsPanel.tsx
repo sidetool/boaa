@@ -21,7 +21,6 @@ import type { InstalledExtensionsPanelProps } from '../../features/extensions/in
 import { InstalledSourceAuthentication } from '../../features/extensions/InstalledSourceAuthentication';
 import { InstalledSourceContentConnection } from '../../features/extensions/InstalledSourceContentConnection';
 import { InstalledSourcePreferences } from '../../features/extensions/InstalledSourcePreferences';
-import { PortableSourceVault } from '../../features/extensions/PortableSourceVault';
 import { SourceExtensionManagerPanel } from '../../features/extensions/SourceExtensionManagerPanel';
 import type { PackageReview } from '../../extensions/packages/installed-extension-manager';
 import { repositoryIconUrl } from '../../extensions/packages/repository-contract';
@@ -63,13 +62,7 @@ function Empty({ icon, title, children }: { icon: ReactNode; title: string; chil
 }
 
 /** ui-next 확장: one list of what is installed, one place to add more, one place for updates. */
-export function UiNextExtensionsPanel({
-  manager,
-  suwayomi,
-  sourceTarget,
-  onSourceTargetChange,
-  updatesRequest = 0,
-}: Props) {
+export function UiNextExtensionsPanel({ manager, suwayomi, updatesRequest = 0 }: Props) {
   const snapshot = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
   /** Members use the sources an administrator allowed; installing, updating and removing code is the administrator's. */
   const manage = useSelfHostCapability('manageExtensions');
@@ -473,21 +466,6 @@ export function UiNextExtensionsPanel({
 
   return (
     <section className="un-ext" aria-label="콘텐츠 소스 패키지">
-      {sourceTarget && onSourceTargetChange && (
-        <div className="un-ext-target">
-          <span>설치 위치</span>
-          <Segmented
-            label="소스 설치 위치"
-            value={sourceTarget}
-            options={[
-              { value: 'device', label: '이 PC' },
-              { value: 'server', label: '연결한 서버' },
-            ]}
-            onChange={onSourceTargetChange}
-          />
-        </div>
-      )}
-
       <header className="un-ext-head">
         <div>
           <h3>확장</h3>
@@ -679,7 +657,6 @@ export function UiNextExtensionsPanel({
             <small>소스 보관소 · 연결 방식 · 기본 프록시</small>
             <ChevronDown size={18} className="un-ext-chevron" aria-hidden="true" />
           </summary>
-          <PortableSourceVault manager={manager} />
           <SourceNetworkSettings manager={manager} />
         </details>
       )}

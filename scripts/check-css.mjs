@@ -7,7 +7,7 @@ const styleEntryPath = path.join(repoRoot, 'src', 'reader-styles.ts');
 const stylesDir = path.join(repoRoot, 'src', 'styles');
 const legacyStylesPath = path.join(repoRoot, 'src', 'styles.css');
 
-// These entry styles all retain shared reader, dialog, desktop or loading rules.
+// These entry styles all retain shared reader, dialog or loading rules.
 // Retiring classic selectors does not remove an entry stylesheet or change its order.
 const expectedStyleImports = [
   './styles/tokens.css',
@@ -26,7 +26,6 @@ const expectedStyleImports = [
   './styles/feedback.css',
   './styles/responsive.css',
   './styles/self-host-auth.css',
-  './styles/desktop-window.css',
   './styles/motion.css',
 ];
 

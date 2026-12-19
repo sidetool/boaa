@@ -1,4 +1,4 @@
-/* ui-next design tokens. Scoped to `.ui-next` to keep shared reader and desktop surfaces independent.
+/* ui-next design tokens. Scoped to `.ui-next` to keep shared reader and application surfaces independent.
    `.un-kit` carries the same palette onto classic overlays opened outside that scope, e.g. over the reader. */
 
 .ui-next,

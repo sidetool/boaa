@@ -21,7 +21,7 @@ it('lazy-loads the extension panel with unchanged props', async () => {
   const { default: Panel } = await import('./ExtensionsPanel');
   // The dispatcher only forwards this contract; the screen tests exercise the manager itself.
   const manager: Props['manager'] = {
-    target: 'device',
+    target: 'server',
     subscribe: vi.fn(() => () => {}),
     getSnapshot: vi.fn(() => ({ available: true, revision: 1, packages: [], sources: [], errors: [] })),
     refresh: vi.fn(),
@@ -36,7 +36,7 @@ it('lazy-loads the extension panel with unchanged props', async () => {
     listExternalSource: vi.fn(),
     downloadExternalSource: vi.fn(),
   };
-  const props: Props = { manager, sourceTarget: 'device', onSourceTargetChange: vi.fn(), updatesRequest: 3 };
+  const props: Props = { manager, updatesRequest: 3 };
   await act(async () => {
     renderer = create(
       <Suspense fallback={<p>loading</p>}>
@@ -49,7 +49,5 @@ it('lazy-loads the extension panel with unchanged props', async () => {
   expect(chosen).toHaveBeenCalled();
   const received = chosen.mock.calls.at(-1)![0];
   expect(received.manager).toBe(props.manager);
-  expect(received.sourceTarget).toBe('device');
-  expect(received.onSourceTargetChange).toBe(props.onSourceTargetChange);
   expect(received.updatesRequest).toBe(3);
 });

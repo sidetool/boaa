@@ -53,7 +53,7 @@ test_novel/
 smart-novel-reader-codex-pack/
 ui-reference/
 
-# Native desktop/mobile sources are not used by the hosted images
+# Native mobile sources are not used by the hosted images
 src-tauri/
 
 *.log

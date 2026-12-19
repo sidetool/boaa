@@ -1,6 +1,6 @@
 name: Full checks
 
-# Browser, Compose E2E and Windows native checks take a long time, so they run only on request.
+# Browser, Compose E2E and Android source checks take a long time, so they run only on request.
 on:
   workflow_dispatch:
 
@@ -33,7 +33,7 @@ jobs:
           WEB_BASE_PATH: /boaa/
       - run: pnpm exec playwright-core install --with-deps chromium
       - name: Verify native asset CSP and reader selections
-        run: node --test --test-concurrency=1 scripts/desktop/source-cover-csp.test.mjs scripts/desktop/user-font-csp.test.mjs scripts/desktop/reader-selection.test.mjs
+        run: node --test --test-concurrency=1 scripts/browser/source-cover-csp.test.mjs scripts/browser/user-font-csp.test.mjs scripts/browser/reader-selection.test.mjs scripts/browser/auto-reading-overlay.test.mjs
       - run: pnpm check:web-pages:browser
         env:
           READER_UI_BROWSER_CHANNEL: chromium
@@ -139,8 +139,8 @@ jobs:
       - name: Protected Compose import E2E
         run: pnpm check:hosted:e2e -- --public --project-name boaa-ci-${{ github.run_id }}-${{ github.run_attempt }}
 
-  windows-native-source:
-    runs-on: windows-latest
+  android-native-source:
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -157,6 +157,10 @@ jobs:
         with:
           components: clippy,rustfmt
       - run: pnpm install --frozen-lockfile
+      - name: Install Tauri build dependencies for host-side Rust checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - run: pnpm check:rust
       - run: pnpm check:native-source
       - run: pnpm check:mobile-readiness

@@ -1,8 +1,5 @@
 import { runDiscoveryAppGate } from './discovery-app-gate';
 import { createRequire } from 'node:module';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { once } from 'node:events';
-import { createInterface } from 'node:readline';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,10 +28,9 @@ const Fastify = require('fastify') as typeof import('../../apps/server/node_modu
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const mangayomiLive = process.argv.includes('--mangayomi-live');
 const mangayomiFixture = mangayomiLive || process.argv.includes('--mangayomi');
-const nativeFixture = process.argv.includes('--native');
 const contentServiceFixture = process.argv.includes('--content-service');
-if ((nativeFixture && contentServiceFixture) || (mangayomiFixture && (nativeFixture || contentServiceFixture)))
-  throw new Error('Use Hosted for the configured service App gate');
+if (mangayomiFixture && contentServiceFixture)
+  throw new Error('Select either the Mangayomi or content service fixture');
 process.chdir(root);
 const output = resolve(root, '.tmp', `extension-app-browser-${Date.now()}`);
 await mkdir(output, { recursive: true });
@@ -89,51 +85,46 @@ const updated = await buildBoaaExtension({
 });
 const updatePath = resolve(output, 'update.boaaext');
 await writeFile(updatePath, new Uint8Array(await updated.arrayBuffer()));
-async function runAppGate(pool?: Parameters<Parameters<typeof withPostgresSchema>[2]>[0]) {
-  if (pool) {
-    await pool.query('create table users(id text primary key)');
-    await pool.query("insert into users(id) values ('fixture-owner')");
-    await pool.query(
-      await readFile(resolve(root, 'apps/server/src/db/migrations/0046_extension_packages.sql'), 'utf8'),
-    );
-    await pool.query(
-      await readFile(resolve(root, 'apps/server/src/db/migrations/0047_extension_source_state.sql'), 'utf8'),
-    );
-  }
+async function runAppGate(pool: Parameters<Parameters<typeof withPostgresSchema>[2]>[0]) {
+  await pool.query('create table users(id text primary key)');
+  await pool.query("insert into users(id) values ('fixture-owner')");
+  await pool.query(await readFile(resolve(root, 'apps/server/src/db/migrations/0046_extension_packages.sql'), 'utf8'));
+  await pool.query(
+    await readFile(resolve(root, 'apps/server/src/db/migrations/0047_extension_source_state.sql'), 'utf8'),
+  );
   const mangayomi = mangayomiFixture ? await prepareMangayomiAppGate(root, output, { live: mangayomiLive }) : undefined;
   const app = Fastify();
   if (mangayomi) app.addHook('onClose', async () => mangayomi.host.close());
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_request, bytes, done) =>
     done(null, bytes),
   );
-  if (pool)
-    await app.register(async (secured) => {
-      await registerAuthHook(secured, { host: '127.0.0.1', authToken: 'fixture-token' } as ServerConfig);
-      await registerSourceNetworkSettingsRoutes(
-        secured,
-        createSourceNetworkSettings(
-          new EncryptedSourceCredentialVault(resolve(output, 'network-vault'), Buffer.alloc(32, 19)),
-          '',
-        ),
-      );
-      if (mangayomi) await registerApkExtensionRoutes(secured, mangayomi.host, '/api/mangayomi-extensions');
-      await registerExtensionPackageRoutes(
-        secured,
-        new PostgresPackageInstallStore(pool, 'fixture-owner'),
-        createNodePackageExecution('self-host-gateway', {
-          contentResolver: contentServiceFixture
-            ? async ({ url, signal }) => {
-                signal.throwIfAborted();
-                const id = new URL(url).pathname.split('/').at(-1);
-                if (!['one', 'two', 'three'].includes(id!)) throw new Error('invalid_fixture_release');
-                return Buffer.from(`Original ${id} chapter.\r\n\r\n  Preserved indentation.\n`);
-              }
-            : undefined,
-        }),
-        undefined,
-        mangayomi?.host,
-      );
-    });
+  await app.register(async (secured) => {
+    await registerAuthHook(secured, { host: '127.0.0.1', authToken: 'fixture-token' } as ServerConfig);
+    await registerSourceNetworkSettingsRoutes(
+      secured,
+      createSourceNetworkSettings(
+        new EncryptedSourceCredentialVault(resolve(output, 'network-vault'), Buffer.alloc(32, 19)),
+        '',
+      ),
+    );
+    if (mangayomi) await registerApkExtensionRoutes(secured, mangayomi.host, '/api/mangayomi-extensions');
+    await registerExtensionPackageRoutes(
+      secured,
+      new PostgresPackageInstallStore(pool, 'fixture-owner'),
+      createNodePackageExecution('self-host-gateway', {
+        contentResolver: contentServiceFixture
+          ? async ({ url, signal }) => {
+              signal.throwIfAborted();
+              const id = new URL(url).pathname.split('/').at(-1);
+              if (!['one', 'two', 'three'].includes(id!)) throw new Error('invalid_fixture_release');
+              return Buffer.from(`Original ${id} chapter.\r\n\r\n  Preserved indentation.\n`);
+            }
+          : undefined,
+      }),
+      undefined,
+      mangayomi?.host,
+    );
+  });
   app.get('/', (_request, reply) => reply.type('text/html').send(html));
   app.get('/branding/boaa-wordmark.png', async (_request, reply) =>
     reply.type('image/png').send(await readFile(resolve(root, 'public/branding/boaa-wordmark.png'))),
@@ -162,56 +153,8 @@ async function runAppGate(pool?: Parameters<Parameters<typeof withPostgresSchema
   const page = await browser.newPage({ viewport: { width: 1366, height: 1000 } });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  let helper: ChildProcessWithoutNullStreams | undefined;
-  let helperToken: string | undefined;
-  let helperReady: Promise<{ endpoint: string }> | undefined;
-  const stopHelper = async () => {
-    if (!helper || helper.exitCode !== null) return;
-    const stopped = once(helper, 'exit');
-    helper.stdin.end();
-    const timer = setTimeout(() => helper?.kill(), 3000);
-    try {
-      await stopped;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-  if (nativeFixture) {
-    // Only Tauri process startup is substituted. Fetch/CORS, bundled Node/QuickJS and IndexedDB are real.
-    await page.exposeBinding(
-      'nativeFixtureInvoke',
-      async (_source, command: string, args: { sessionToken: string }) => {
-        if (command !== 'desktop_extension_runtime_start') throw new Error(`Unexpected native command: ${command}`);
-        if (helperToken !== args.sessionToken) {
-          await stopHelper();
-          helperToken = args.sessionToken;
-          const directory = resolve(root, 'src-tauri/extension-sidecar');
-          helper = spawn(resolve(directory, 'node.exe'), [resolve(directory, 'native-entry.mjs')], {
-            cwd: directory,
-            windowsHide: true,
-            stdio: ['pipe', 'pipe', 'pipe'],
-            env: Object.fromEntries(
-              ['SystemRoot', 'WINDIR', 'TMP', 'TEMP'].flatMap((key) =>
-                process.env[key] ? [[key, process.env[key]!]] : [],
-              ),
-            ),
-          });
-          const lines = createInterface({ input: helper.stdout });
-          helperReady = once(lines, 'line').then(([line]) => {
-            lines.close();
-            return JSON.parse(line);
-          });
-          helper.stdin.write(JSON.stringify({ token: helperToken, origin: `http://127.0.0.1:${address.port}` }) + '\n');
-        }
-        return await helperReady;
-      },
-    );
-    await page.addInitScript(
-      'globalThis.__TAURI_INTERNALS__ = { invoke: (...args) => globalThis.nativeFixtureInvoke(...args) };',
-    );
-  }
   try {
-    await page.goto(`http://127.0.0.1:${address.port}${nativeFixture ? '?native' : ''}`, {
+    await page.goto(`http://127.0.0.1:${address.port}`, {
       waitUntil: 'domcontentloaded',
     });
     console.log('extension app gate: document loaded');
@@ -233,39 +176,30 @@ async function runAppGate(pool?: Parameters<Parameters<typeof withPostgresSchema
 
     await page.getByRole('tab', { name: /^콘텐츠 소스/ }).click();
     await page.getByText('설치한 확장이 없습니다.', { exact: true }).waitFor();
-    if (!nativeFixture) {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.locator('.source-network-settings > summary').click();
-      const networkForm = page.getByRole('form', { name: '기본 프록시 설정' });
-      await networkForm.getByLabel('기본 프록시 주소', { exact: true }).fill('socks5://proxy.example:1080');
-      await networkForm.getByRole('button', { name: '저장', exact: true }).click();
-      await networkForm.getByText('저장했습니다. 다음 소스 요청부터 적용됩니다.', { exact: true }).waitFor();
-      await networkForm.getByLabel('기본 프록시 주소', { exact: true }).scrollIntoViewIfNeeded();
-      await page.screenshot({ path: resolve(output, 'default-proxy-mobile.png') });
-      await networkForm.getByLabel('기본 프록시 주소', { exact: true }).fill('http://user:secret@proxy:8080');
-      await networkForm.getByRole('button', { name: '저장', exact: true }).click();
-      await networkForm.getByRole('alert').waitFor();
-      if (await networkForm.getByText('저장했습니다. 다음 소스 요청부터 적용됩니다.', { exact: true }).count())
-        throw new Error('proxy validation failure retained success message');
-      await networkForm.getByLabel('기본 프록시 주소', { exact: true }).fill('');
-      await networkForm.getByRole('button', { name: '저장', exact: true }).click();
-      await networkForm.getByText('현재 기본값: 직접 연결', { exact: true }).waitFor();
-      await page.locator('.source-network-settings > summary').click();
-      await page.setViewportSize({ width: 1366, height: 1000 });
-    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.source-network-settings > summary').click();
+    const networkForm = page.getByRole('form', { name: '기본 프록시 설정' });
+    await networkForm.getByLabel('기본 프록시 주소', { exact: true }).fill('socks5://proxy.example:1080');
+    await networkForm.getByRole('button', { name: '저장', exact: true }).click();
+    await networkForm.getByText('저장했습니다. 다음 소스 요청부터 적용됩니다.', { exact: true }).waitFor();
+    await networkForm.getByLabel('기본 프록시 주소', { exact: true }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(output, 'default-proxy-mobile.png') });
+    await networkForm.getByLabel('기본 프록시 주소', { exact: true }).fill('http://user:secret@proxy:8080');
+    await networkForm.getByRole('button', { name: '저장', exact: true }).click();
+    await networkForm.getByRole('alert').waitFor();
+    if (await networkForm.getByText('저장했습니다. 다음 소스 요청부터 적용됩니다.', { exact: true }).count())
+      throw new Error('proxy validation failure retained success message');
+    await networkForm.getByLabel('기본 프록시 주소', { exact: true }).fill('');
+    await networkForm.getByRole('button', { name: '저장', exact: true }).click();
+    await networkForm.getByText('현재 기본값: 직접 연결', { exact: true }).waitFor();
+    await page.locator('.source-network-settings > summary').click();
+    await page.setViewportSize({ width: 1366, height: 1000 });
+
     await page.getByLabel('확장 패키지 파일').setInputFiles(archivePath);
     await page.getByRole('button', { name: '설치', exact: true }).click();
     await page.getByText('v1.0.0', { exact: true }).waitFor();
-    if (nativeFixture) {
-      // Recreate the manager and rotate the helper token, using the persisted device archive.
-      await page.reload();
-      await page
-        .getByRole('navigation', { name: '연결된 외부 소스' })
-        .getByRole('button', { name: /앱 검증용 소스/ })
-        .waitFor();
-    }
     await page.keyboard.press('Escape');
-    if (!nativeFixture) await runDiscoveryAppGate(page, output);
+    await runDiscoveryAppGate(page, output);
     await page
       .getByRole('navigation', { name: '연결된 외부 소스' })
       .getByRole('button', { name: /앱 검증용 소스/ })
@@ -367,7 +301,7 @@ async function runAppGate(pool?: Parameters<Parameters<typeof withPostgresSchema
     console.log(
       JSON.stringify({
         passed: true,
-        target: nativeFixture ? 'device (bundled runtime, browser lifecycle adapter)' : 'hosted',
+        target: 'hosted',
         output,
         coverage:
           'production App install, sorted batch import, raw bytes, Reader, update/remove without remount, next chapter after removal, reload persistence',
@@ -381,17 +315,14 @@ async function runAppGate(pool?: Parameters<Parameters<typeof withPostgresSchema
     throw error;
   } finally {
     await browser.close();
-    await stopHelper();
     await app.close();
   }
 }
-if (nativeFixture) await runAppGate();
-else {
-  const harness = await startPostgresIntegrationHarness();
-  if (!harness) throw new Error('PostgreSQL is required for the extension app gate');
-  try {
-    await withPostgresSchema(harness, 'extension_app_browser', runAppGate);
-  } finally {
-    await harness.stop();
-  }
+
+const harness = await startPostgresIntegrationHarness();
+if (!harness) throw new Error('PostgreSQL is required for the extension app gate');
+try {
+  await withPostgresSchema(harness, 'extension_app_browser', runAppGate);
+} finally {
+  await harness.stop();
 }

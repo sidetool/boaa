@@ -195,7 +195,7 @@ describe('WebNovelMetadataCollectorBroker', () => {
     expect(broker.getSnapshot().health).toBeUndefined();
   });
 
-  it('exposes a managed desktop connection without persisting its process details', async () => {
+  it('exposes a managed server connection without persisting its process details', async () => {
     const stop = vi.fn(async () => undefined);
     const broker = new WebNovelMetadataCollectorBroker({
       storage: null,

@@ -30,7 +30,7 @@ function registerWebAppServiceWorker(): void {
     });
   };
   if (platformRuntime.hasTauri) {
-    clearStaleRuntimeState(true, 'Stale desktop app cache cleanup failed.');
+    clearStaleRuntimeState(true, 'Stale mobile app cache cleanup failed.');
     return;
   }
   if (!import.meta.env.PROD) {

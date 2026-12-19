@@ -26,7 +26,7 @@
 
 BOAA는 직접 가진 책을 보관하고 읽는 오픈소스 리더입니다. 서버 한 대에 설치해 두면 휴대폰·태블릿·PC
 브라우저에서 같은 서재를 열고, 진행률·북마크·하이라이트가 기기 사이에 맞춰집니다.
-서버 없이 쓰고 싶다면 Windows 앱이 PC 안에 서재를 만듭니다.
+서버 없이 쓰는 [정적 웹](apps/web/README.md)은 서재를 브라우저에 저장합니다.
 
 광고와 기본 콘텐츠 저장소는 없습니다. 무엇을 가져오고 어떤 소스를 연결할지는 사용자가 정합니다.
 
@@ -75,11 +75,10 @@ docker compose up -d --build
 > [!WARNING]
 > `docker compose down -v`는 서재가 저장된 볼륨까지 지웁니다. 업데이트할 때는 `-v` 없이 실행하세요.
 
-### Windows
+### 서버 없이 사용하기
 
-Windows 앱은 서버 없이 **이 PC의 서재**를 만들고, 이미 운영 중인 BOAA 서버에도 접속할 수 있습니다.
-지금은 소스에서 빌드해 사용합니다 — [빌드 안내](docs/platforms/native-build-guide-ko.md).
-설치 파일은 정식 릴리스와 함께 제공할 예정입니다.
+[정적 웹 실행 안내](apps/web/README.md)에 따라 `apps/web`을 실행합니다. 서재는 사용 중인 브라우저에 저장되므로
+사이트 데이터를 지우거나 브라우저를 바꾸기 전에 백업해 두세요.
 
 ## 문서
 
@@ -88,13 +87,13 @@ Windows 앱은 서버 없이 **이 PC의 서재**를 만들고, 이미 운영 �
 | 설치와 운영 | [Docker Compose 안내](docs/operations/docker-compose-guide-ko.md) · [배포 상세 (영문)](docs/operations/docker-compose-deployment.md) |
 | 외부 접속   | [Nginx Proxy Manager · WireGuard](docs/operations/nginx-proxy-manager-wireguard.md)                                                  |
 | 계정·권한   | [관리자 초대와 계정 분리](docs/operations/accounts.md)                                                                                |
-| 앱 빌드     | [Windows · Android 빌드](docs/platforms/native-build-guide-ko.md) · [데스크톱 구조](docs/platforms/desktop.md)                       |
+| 앱 빌드     | [Android 빌드](docs/platforms/native-build-guide-ko.md) · [정적 웹 빌드](apps/web/README.md)                       |
 | 확장 만들기 | [소스 확장 개발](docs/extensions/source-development.md) · [SDK 레퍼런스](docs/extensions/sdk-v1-reference.md)                        |
 | 구조        | [문서 목차](docs/README.md)                                                                                                          |
 
 ## 개발
 
-Node.js와 pnpm 버전은 [`package.json`](package.json)의 `engines`, `packageManager`를 따릅니다.
+개발에는 Node.js 22와 [`package.json`](package.json)의 `packageManager`에 지정된 pnpm을 사용합니다.
 작업 시작점은 [AGENTS.md](AGENTS.md), 검사 선택은 [검증 가이드](docs/maintenance/testing.md)를 참고하세요.
 
 ```bash
@@ -112,6 +111,7 @@ corepack pnpm lint         # 코드 검사
 - 개인·가족용 서버이며 관리자가 회원을 초대할 수 있습니다. 회원별 서재·기록·소스 로그인을 분리하고, 서버 관리와 확장 설치는 관리자만 할 수 있습니다.
 - 확장 소스와 외부 AI·TTS는 해당 서비스와 계정 설정에 따라 쓸 수 있는 범위가 달라집니다.
 - Android 앱은 개발 중이며 공식 설치 파일은 아직 없습니다.
+- 데스크톱 앱은 별도 저장소 `sidetool/boaa-desktop`에서 개발합니다.
 - 사용 전 [면책 안내](DISCLAIMER.md)를 확인해 주세요.
 
 ## 라이선스
@@ -120,4 +120,4 @@ corepack pnpm lint         # 코드 검사
 
 ## Docker 릴리즈 업데이트와 선택 런타임
 
-Docker 서버에서 앱 내 업데이트, 기본 제공 Patchright 브라우저 인증과 선택적 Camoufox/APK/메타데이터 실행기, 내장 ByeDPI를 사용할 수 있도록 관리형 배포 경로를 제공합니다. 최초 서명 릴리즈 준비·설치·기존 설치 전환 제약과 복구 절차는 [배포 안내](deploy/release-management.md)를 참고하세요. 데스크톱 배포는 이 경로의 대상이 아닙니다.
+Docker 서버에서 앱 내 업데이트, 기본 제공 Patchright 브라우저 인증과 선택적 Camoufox/APK/메타데이터 실행기, 내장 ByeDPI를 사용할 수 있도록 관리형 배포 경로를 제공합니다. 최초 서명 릴리즈 준비·설치·기존 설치 전환 제약과 복구 절차는 [배포 안내](deploy/release-management.md)를 참고하세요.

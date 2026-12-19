@@ -2,11 +2,11 @@ use super::command_contract::{
     NativeBookWorkflowJobRequest, NativeBookWorkflowStageRequest, NativeBookWorkflowSubmitRequest,
     NativeWorkflowJobType, NativeWorkflowStage, COMPACT_WORKFLOW_SCHEMA_VERSION,
 };
-use crate::ai::command_contract::DesktopStructuredJsonRequest;
+use crate::ai::command_contract::NativeStructuredJsonRequest;
 use serde_json::json;
 
-pub(super) fn provider_request(id: &str) -> DesktopStructuredJsonRequest {
-    DesktopStructuredJsonRequest {
+pub(super) fn provider_request(id: &str) -> NativeStructuredJsonRequest {
+    NativeStructuredJsonRequest {
         provider_id: "openai".to_string(),
         model_id: "gpt-5-mini".to_string(),
         prompt: format!("Return JSON for {id}."),

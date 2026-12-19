@@ -22,7 +22,7 @@ export function SourceNetworkSettings({ manager }: { manager: InstalledExtension
   const model = useSourceNetworkSettingsModel(manager);
   if (!model.available) return null;
   const { snapshot } = model;
-  const where = model.target === 'device' ? '이 PC' : 'BOAA 서버';
+  const where = model.target === 'device' ? '이 기기' : 'BOAA 서버';
   const byedpi = snapshot?.byedpi;
   const options: { value: SourceNetworkMode; label: string; hint: string; leading: ReactNode }[] = [
     {

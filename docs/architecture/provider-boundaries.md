@@ -285,11 +285,9 @@ Last verified: 2026-07-10
 - AI/TTS smoke runners are dry-run by default. External smoke requests require the CLI `--live` flag; legacy environment toggles are ignored so accidental shell state cannot trigger a provider call.
 - Hosted BYO provider secrets now live outside `provider_settings`: `/api/provider-secrets/*` can set/delete/test/status encrypted user secrets, `GET /api/provider-settings` returns `secretStatuses` only, and provider workers resolve `UI stored secret > env secret > missing` without returning secret plaintext to the browser.
 - Hosted self-host provider settings now preserve user-selected LLM/TTS providers even when they are not in `AI_PROVIDER_ENABLED` or `TTS_PROVIDER_ENABLED`. Env provider lists seed defaults and smoke/dev setups, but actual hosted jobs check saved provider settings, implementation support, and `secretConfigured` from UI/env secret status.
-- Tauri desktop mode now has a secure local LLM add-on path: provider settings stay as non-secret localStorage state, OpenAI/Gemini API/Claude API keys and Gemini Vertex credential paths stay in the OS credential store, and current-chapter labeling, label repair, bundle character analysis, and reviewed Character Graph merge cross a Tauri command that injects the secret and returns generated JSON text only. `src-tauri/Cargo.toml` explicitly enables the keyring native backends (`windows-native`, `apple-native`, and Linux persistent native/secret-service features) so desktop builds do not silently fall back to keyring's mock credential store.
-- Tauri desktop mode now has a secure local cloud TTS path for `openai-tts` and `elevenlabs`: API keys stay in the OS credential store, React stores only non-secret provider settings and voice profiles, `desktop_tts_synthesize` performs provider calls in Rust, and returned audio bytes are played through `BrowserAudioSession`. The native cache command is durable and content-revision-aware, but current React playback does not invoke it or expose native whole-book warmup yet.
 - Local connected mode now checks that the local book body has been attached to the self-host server before server provider labeling/repair/bundle/graph jobs or manual hosted TTS cache warmup/playback are started. If the server book/chapter is missing, the sync panel opens and the user is directed to run the server body attach action instead of receiving a late provider 404/job failure.
-- Tauri mobile/APK now has a direct Android secure-store boundary for local API-key provider secrets. `src/platform/runtime.ts` still distinguishes `tauri-desktop` from `tauri-mobile`, but both Tauri shell kinds can select the native secure provider runtime when no server provider client exists. Desktop uses OS `keyring`; Android registers `ProviderSecretStorePlugin` and stores API keys with Android Keystore + AES-GCM before Rust provider commands read them at request time. Android native status reports `android_secure_store`, and the mobile readiness check verifies that the native plugin is not exposed through direct JS capabilities and that the Kotlin plugin package/Rust registration/sync target stay aligned with the Tauri app identifier. Native Gemini API / AI Studio sends the API key through the `x-goog-api-key` request header rather than the generated URL query. Android direct local mode filters out Gemini Vertex `credential_path` providers until a proper document-picker/content-URI credential import flow exists, and `desktop_ai_generate_json` rejects Android `gemini-vertex` execution at the command boundary; Vertex file credentials are desktop-local or connected/server-mode only in this slice. `pnpm check:mobile-readiness` now passes the direct Android secure-store adapter checks but still blocks APK completion when `src-tauri/gen/android` or SDK/NDK are missing.
-- Gemini Vertex LLM live smoke has passed through the server provider boundary, through the direct Rust Vertex helper, through the desktop secure-store boundary where `provider_secret_set` stores the credential path before `desktop_ai_generate_json` reads it back for the live request, and through `pnpm check:desktop-vertex-contract -- --live`, which validates the desktop wrapper's strict TTS chapter-labeling prompt/schema, parser, and validator against a live Vertex response. Gemini Agent Platform remains a connected/server-mode provider until a matching secure-local adapter is added.
+- Android는 서버에 연결하지 않은 경우 `ProviderSecretStorePlugin`으로 API 키와 TTS 엔드포인트를 암호화해 저장한다. 키는 Android Keystore로 보호한다. `pnpm check:mobile-readiness`는 JS의 직접 접근 차단, 플러그인 등록과 패키지 식별자를 확인한다.
+- Gemini Vertex와 Gemini Agent Platform 서비스 계정은 서버 연결이 필요하다. Android는 `credential_path`를 사용하는 공급자를 숨기고 Rust 명령에서도 Gemini Vertex 실행을 거부한다. Gemini API 키는 `x-goog-api-key` 헤더로 보낸다.
 - Local endpoint TTS voice discovery uses the v1 `/voices` contract through the server adapter, and hosted TTS voice-profile controls can refresh discovered voices for per-character assignment.
 
 ## 원칙
@@ -325,8 +323,9 @@ AI/TTS 호출은 UI 컴포넌트에 직접 넣지 않는다. 모든 외부 또�
 - `src/providers/character-graph-snapshot.ts`
 - `src/providers/character-graph-review.ts`
 - `src/providers/provider-settings-ui.ts`
-- `src/providers/desktop-structured-json-provider.ts`
-- `src/providers/desktop-tts-provider.ts`
+- `src/providers/native-provider-catalog.ts`
+- `src/providers/native-structured-json-provider.ts`
+- `src/providers/native-tts-provider.ts`
 - `src/services/remote/remote-api-client.ts`
 - `src-tauri/src/lib.rs`
 - `src-tauri/src/app.rs`
@@ -368,7 +367,7 @@ AI/TTS 호출은 UI 컴포넌트에 직접 넣지 않는다. 모든 외부 또�
 - hosted provider catalog route also exposes non-secret chapter-labeling request profile metadata so UI can offer profile selection without knowing provider request payloads. The default is `chapter-labeling-v2-strict-tts`; explicit `chapter-labeling-v1` and `chapter-labeling-v1-strict-tts` remain available for compatibility. Repair defaults to `chapter-label-repair-v2-patch` while `chapter-label-repair-v1` remains readable for pinned jobs. Character Graph merge profile `character-graph-merge-v1` is used only by dedicated graph jobs.
 - hosted provider settings route for per-user default provider, enabled-provider subset, model overrides, and non-secret provider options.
 - hosted provider settings UI in the AI/TTS add-on panels. It edits provider id/model/request profile id through `RemoteApiClient`, renders catalog-backed non-secret provider option controls when metadata is available, keeps raw non-secret option JSON as an advanced fallback, and sends provider secrets only through the `ProviderControlClient` set/delete/test boundary.
-- native provider settings UI in Tauri local mode. It uses the same `ProviderControlClient` surface, stores only non-secret defaults/model/profile/options in localStorage, reads key status from Tauri secure-store commands, can run a provider-settings sample structured JSON request, and can run current-chapter OpenAI/Gemini API/Gemini Vertex/Claude API labeling through `desktop_ai_generate_json`. Desktop secrets use OS `keyring`; Android API-key secrets use the registered Android Keystore plugin. Gemini Vertex uses a desktop-only `credential_path` secret; Rust resolves a JSON file path or single-JSON credential directory, mints the Google OAuth token locally, and does not return credential contents or access tokens to React. Android local direct mode omits Vertex `credential_path` providers until credential file import is implemented, and the native command rejects Android `gemini-vertex` execution if invoked directly. Native AI and TTS commands both reject secret-like provider options before provider calls. The same settings panel exposes `openai-tts` and `elevenlabs` for TTS synthesis; API keys are stored as `tts_synthesis/*/api_key`, voice discovery crosses Tauri, and playback calls `desktop_tts_synthesize` before system fallback.
+- Android의 공급자 설정도 `ProviderControlClient`를 사용한다. localStorage에는 비밀값을 제외한 기본값, 모델, 프로필, 옵션만 저장한다. API 키 상태는 Tauri 명령으로 조회한다. AI 분석과 음성 합성 명령은 요청 전 비밀값을 포함한 옵션을 거부한다.
 - hosted AI analysis button in remote mode. It enqueues a provider job through the server, polls job status, and reloads saved segments/characters/voice profiles after success.
 - hosted AI add-on graph review for completed bundle-analysis results. It compares discovered candidates to existing character names/aliases, flags duplicate and low-confidence candidates, lets the user exclude discovered candidates, removes relations that reference excluded candidates, and enqueues graph merge with the reviewed graph plus review metadata in `sourceContext`.
 - server-only AI provider smoke runner for dry-run readiness checks and explicit one-call live labeling smoke; live mode requires `--live`.
@@ -380,29 +379,29 @@ AI/TTS 호출은 UI 컴포넌트에 직접 넣지 않는다. 모든 외부 또�
 - injected TTS playback session runner that advances paragraphs/playable segments, chooses next hosted prefetch targets, tries hosted audio first, and wires system fallback callbacks without owning React state or browser audio elements.
 - injected hosted TTS background warmup runner that loads chapters in cancellable batches, builds raw-text-free cache requests, and reuses the warmup queue without importing remote clients or provider adapters.
 - provider-neutral chapter labeling payload builder, schema/parser, swappable request profile boundary, storage validator, bundle analysis request profile boundary, repair request profile boundary, Character Graph merge schema/parser/request profile boundary, and server-only LLM adapters for OpenAI, Gemini AI Studio, Gemini Vertex/Agent Platform, and Anthropic. The payload builder carries paragraph anchors, known characters, previous episode context, and user corrections without changing provider adapters. The bundle profile carries selected chapters, existing graph, previous bundle summary, and user corrections, then maps provider output to a discovered `CharacterGraph` candidate set without directly overwriting canonical graph tables. The validator blocks invalid source anchors, stale segment hashes, overlap, unsupported speaker ids, bad segment types, and confidence errors before generated labels are persisted. The strict TTS request profile reuses the same stored schema while tightening prompt rules around exact offsets, non-overlap, unknown speakers, and TTS-friendly emotions. The repair profile reuses the same response schema, adds existing labels and validator issues to the request, and is reachable through optional server provider `repairChapterLabels()` methods, hosted `chapter_label_repair` jobs, and opt-in labeling validation-failure auto repair. The Character Graph merge profile sends existing/discovered graph snapshots, source context, and user corrections, then validates returned character ids, relation endpoints, and confidence before mapping to an internal `CharacterGraph`.
-- `VoiceProfile` local/hosted repository boundary and playback resolver for system/hosted/desktop-secure TTS character voice mapping.
-- `desktop_tts_synthesize` accepts provider id, model id, synthesis text, voice id, speed/tone/emotion/format, and non-secret provider options. Rust reads the TTS API key or local endpoint URL from the platform secure store, rejects secret-like option keys/values, calls OpenAI Speech, ElevenLabs REST, or a user-managed local HTTP endpoint, and returns only content type, audio bytes, byte count, and request id metadata. `desktop_tts_list_voices` exposes OpenAI built-in voices, ElevenLabs `/v1/voices`, or local endpoint `/voices` without returning provider secrets.
+- `VoiceProfile` local/hosted repository boundary and playback resolver for system/hosted/Android TTS character voice mapping.
+- `native_tts_synthesize` accepts provider id, model id, synthesis text, voice id, speed/tone/emotion/format, and non-secret provider options. Rust reads the TTS API key or local endpoint URL from the platform secure store, rejects secret-like option keys/values, calls OpenAI Speech, ElevenLabs REST, or a user-managed local HTTP endpoint, and returns only content type, audio bytes, byte count, and request id metadata. `native_tts_list_voices` exposes OpenAI built-in voices, ElevenLabs `/v1/voices`, or local endpoint `/voices` without returning provider secrets.
 
 현재 한계:
 
 - OpenAI, Gemini AI Studio, Gemini Vertex/Agent Platform, and Anthropic server adapters exist. Actual external provider calls run only in the worker or provider smoke runner after the provider is explicitly enabled, configured with a model, and supplied with a server-side env secret or encrypted user secret. Gemini Vertex `gemini-3.1-flash-lite` has passed one live smoke through this boundary.
-- Hosted provider settings UI is connected for LLM labeling and TTS synthesis defaults. Plain browser local mode still uses the local Mock/system TTS path. Tauri desktop local mode supports OpenAI/Gemini API/Gemini Vertex/Claude API provider-settings sample JSON requests, current-chapter labeling, label repair, bundle analysis, reviewed graph merge, and OpenAI/ElevenLabs/local-endpoint TTS synthesis through secure local commands and local validation/fallback before persistence or playback. Native AI/TTS/voice-discovery HTTP clients use bounded request timeouts so a provider endpoint cannot hold the desktop/mobile command open indefinitely. The TTS provider settings panel can run a native sample synthesis for the selected desktop/local TTS provider using draft non-secret options and the saved secure-store secret/endpoint. Tauri Android local mode uses the same command/UI boundary with Android Keystore-backed API-key and endpoint URL provider secrets, but APK build verification still requires generated `src-tauri/gen/android` plus SDK/NDK. Gemini Agent Platform, Gemini/Vertex/Google Cloud native TTS, React wiring for native durable workflow/cache/warmup, and arbitrary local model installation remain outside this slice.
+- Hosted provider settings UI is connected for LLM labeling and TTS synthesis defaults. Plain browser local mode still uses the local Mock/system TTS path. Android의 AI·TTS·음성 조회는 요청 시간에 제한을 둔다. TTS 설정에서 저장된 키와 편집 중인 옵션으로 합성을 시험할 수 있다. APK 빌드 검증에는 `src-tauri/gen/android`와 Android SDK·NDK가 필요하다.
 - provider job 타입과 hosted table은 analysis queue/worker 및 TTS cache resolve/enqueue/cancel 경계와 연결됐다. 기본 provider는 `mock`이고 외부 API provider는 기본 비활성화 상태다. Analysis worker는 `paragraph_search`, `characters`, 직전 `chapter_contexts`, 적용 가능한 `user_corrections`를 request payload hint로 싣고, provider option/profile metadata와 validation summary를 job progress에 보존한다. Cancel route는 queued/running job만 DB에서 먼저 `cancelled`로 전환하고 가능한 BullMQ queued entry를 후속 best-effort로 제거한다. Worker는 `cancelled` job을 시작하지 않고 provider 호출 전후에 취소 상태를 확인하며, active provider call 동안 DB 취소 상태를 monitor해 provider `AbortSignal`을 abort한다. Fetch 기반 OpenAI/Anthropic/TTS adapters receive that signal, and current Gemini SDK calls receive it through `GenerateContentConfig.abortSignal`. Generated DB persistence transaction은 provider job row를 잠그고 취소 여부를 확인한 뒤 side effect를 쓴다. `character_bundle_analysis` route/worker는 선택 chapter ids와 source context로 idempotent job을 만들고, provider가 반환한 discovered graph와 bundle summary를 `analysis_runs.metadata`/job progress에 저장하되 canonical graph table은 graph merge 전까지 변경하지 않는다. Validation error가 있으면 generated `labeled_segments`를 저장하지 않고 job을 failed로 끝내지만, `autoRepairOnValidationFailure`가 명시된 경우에는 invalid result를 메모리 입력으로 repair provider에 한 번 넘긴 뒤 재검증된 결과만 저장한다. `chapter_label_repair` worker는 저장된 labels를 다시 검증하고, issue가 있으면 provider repair method를 호출한 뒤 재검증된 결과만 저장한다. `character_graph_merge` route/worker는 chapter 없이 book-level graph fingerprint, discovered graph hash, source context hash, correction hash, provider/model/profile/schema/options hash로 idempotent job을 만들고, validated merge result를 `characters`, `character_aliases`, `character_relations`, `analysis_runs`, `library_books.analysis_status`에 transaction으로 저장한다.
 - OpenAI TTS, ElevenLabs, Gemini API TTS, Gemini Vertex TTS, Google Cloud TTS, and local endpoint TTS adapters are implemented but disabled unless server env explicitly enables/configures them. `pnpm server:tts-smoke` can check sanitized readiness by default and make one short synthesis request only with `-- --live`. Gemini Vertex TTS has passed one live smoke; Google Cloud TTS REST returned a safe `auth` category until API/IAM permissions are confirmed.
 
 ## AI Provider
 
-위치: `src/providers/ai.ts`, `src/providers/desktop-structured-json-provider.ts`, `src-tauri/src/ai/command_contract.rs`, `src-tauri/src/ai/bridge.rs`, `src-tauri/src/ai/provider.rs`
+위치: `src/providers/ai.ts`, `src/providers/native-structured-json-provider.ts`, `src-tauri/src/ai/command_contract.rs`, `src-tauri/src/ai/bridge.rs`, `src-tauri/src/ai/provider.rs`
 
 현재 구현:
 
 - `AIProvider` interface.
 - `MockAIProvider`.
-- `DesktopStructuredJsonAIProvider` for Tauri current-chapter labeling through injected or Tauri `desktop_ai_generate_json`.
+- `NativeStructuredJsonAIProvider`가 Android에서 Tauri의 `native_ai_generate_json` 명령으로 현재 회차를 분석한다.
 - optional `repairChapterLabels()` provider boundary for validation repair jobs.
 - optional `mergeCharacterGraph()` provider boundary for Character Graph merge experiments.
 - Plain browser local mode sends no external network request and requires no LLM API key.
-- Tauri desktop mode can call OpenAI/Gemini API/Gemini Vertex/Claude API for current-chapter labeling, label repair, bundle character analysis, and Character Graph merge. API keys and Vertex credential paths stay in the OS secure store and are never returned to JS. Tauri Android uses the same request command but resolves secrets through the Android Keystore plugin.
+- Android 로컬 실행은 OpenAI·Gemini API·Claude API로 회차 분석과 수정, 여러 회차의 등장인물 분석, 관계도 병합을 처리한다. Rust가 보안 저장소에서 키를 읽고 JS에는 분석 결과만 반환한다.
 
 Mock provider behavior:
 
@@ -480,14 +479,12 @@ ServerAIProvider
   실제 App이 주입하는 오디오 세션에도 진단을 연결해 미디어 상태/재생 이벤트를 함께 기록한다.
 
 - browser/WebView마다 voice availability가 다르다.
-- 별도 OS 음성용 `DesktopSystemTTSProvider`/`AndroidTTSProvider`는 아직 없다. 다만 secure-local cloud/local-endpoint TTS adapter는 `desktop_tts_synthesize` 경계로 구현되어 있다.
+- Android 시스템 음성은 `src/platform/android/system-tts.ts`의 `AndroidSystemTTSProvider`가 처리한다. 클라우드와 로컬 엔드포인트 음성 합성은 `native_tts_synthesize` 명령을 사용한다.
 
 향후 구현:
 
 ```text
 BrowserSystemTTSProvider
-DesktopSystemTTSProvider
-AndroidTTSProvider
 ServerTTSProvider
 OpenAITTSProvider
 ElevenLabsTTSProvider
@@ -500,7 +497,7 @@ LocalEndpointTTSProvider
 
 Compact speaker attribution uses the same boundary with a distinct pinned contract. The server materializes
 `speaker_attribution_v3` packets from an accepted content revision, keeps full-chapter ordinal identity stable across
-windows, and sends only bounded scene/burst targets through `AIProvider.attributeSpeakers()`. Hosted and desktop
+windows, and sends only bounded scene/burst targets through `AIProvider.attributeSpeakers()`. Hosted and Android
 structured-json adapters compile the same prompt, request-sized schema, generation policy and output budget. Internal
 routing/escalation options are removed before external dispatch.
 
@@ -539,8 +536,8 @@ UI가 하면 안 되는 것:
 - service account JSON이나 API key 파일은 커밋하지 않는다.
 - `vertex env/`는 local credential input으로만 취급하고 `.gitignore`에 둔다.
 - hosted mode의 provider secret은 encrypted `provider_secrets` row 또는 server env/mounted secret/cloud secret manager 중 하나로 들어온다. `provider_settings`, `voice_profiles.provider_options`, `provider_jobs.progress`, `analysis_runs.metadata`, `sync_events`, logs, toasts에는 secret 원문을 넣지 않는다.
-- desktop secure local provider secret은 Tauri command가 OS credential store에 저장한다. JS는 set/delete/test/status만 호출하고 secret 원문을 다시 읽지 않는다.
-- plain browser local web mode는 cloud provider key 저장/직접 호출을 지원하지 않는다. Hosted localhost/self-host 또는 desktop secure adapter를 사용한다.
+- Android 로컬 실행에서는 Tauri 명령으로 공급자 비밀값을 암호화해 저장한다. JS는 set/delete/test/status만 호출하고 secret 원문을 다시 읽지 않는다.
+- plain browser local web mode는 cloud provider key 저장/직접 호출을 지원하지 않는다. 공급자를 사용하려면 BOAA 서버에 연결한다.
 
 ### 낭독 설정 저장 경계
 

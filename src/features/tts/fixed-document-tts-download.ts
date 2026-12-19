@@ -85,7 +85,7 @@ export async function runFixedDocumentTTSDownload(
   let summary;
   let extraFailures = 0;
   if (backend.native) {
-    if (!backend.gateway) throw new Error('데스크톱 TTS cache gateway를 사용할 수 없습니다.');
+    if (!backend.gateway) throw new Error('기기 TTS cache gateway를 사용할 수 없습니다.');
     const { runNativeTTSWarmup } = await import('./native-tts-warmup-runner');
     assertWarmupCurrent(execution);
     const grouped = new Map<string, typeof plan.requests>();

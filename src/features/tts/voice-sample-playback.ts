@@ -18,7 +18,7 @@ export class VoiceSamplePlayback {
     this.stop();
     const request = new AbortController();
     this.request = request;
-    // A submitted desktop synthesis command can keep running after cancellation.
+    // A submitted native synthesis command can keep running after cancellation.
     // Release its caller immediately and check ownership again before playing its output.
     let cancel!: () => void;
     const cancelled = new Promise<never>((_, reject) => {

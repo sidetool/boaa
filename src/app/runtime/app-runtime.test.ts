@@ -9,12 +9,12 @@ import { createReaderProviderRuntime } from '../../providers/reader-provider-run
 import { createReaderRuntime, SYNC_API_BASE_URL_STORAGE_KEY } from '../../repositories/reader-runtime';
 import { createAppRuntime } from './app-runtime';
 
-function tauriDesktopRuntime(): PlatformRuntimeInfo {
+function tauriMobileRuntime(): PlatformRuntimeInfo {
   return {
-    kind: 'tauri-desktop',
+    kind: 'tauri-mobile',
     hasTauri: true,
-    isMobileWebView: false,
-    userAgent: 'Boaa test shell',
+    isMobileWebView: true,
+    userAgent: 'Android',
   };
 }
 
@@ -63,13 +63,13 @@ describe('createAppRuntime', () => {
     const readerRuntime = createReaderRuntime();
     const providerRuntime = createReaderProviderRuntime();
     const extensionRuntime = createAppExtensionRuntime({ trustedDefinitions: [] });
-    const platformRuntime = tauriDesktopRuntime();
+    const platformRuntime = tauriMobileRuntime();
     const controlClient = providerControlClient();
     const readerRuntimeFactory = vi.fn(() => readerRuntime);
     const providerRuntimeFactory = vi.fn(() => providerRuntime);
     const extensionRuntimeFactory = vi.fn(() => extensionRuntime);
     const platformRuntimeDetector = vi.fn(() => platformRuntime);
-    const desktopProviderControlClientFactory = vi.fn(() => controlClient);
+    const nativeProviderControlClientFactory = vi.fn(() => controlClient);
     const nativeBridge = {} as NativeBookWorkflowBridge;
     const nativeWorkflowGateway = workflowGateway('native');
     const nativeBookWorkflowBridgeFactory = vi.fn(() => nativeBridge);
@@ -82,7 +82,7 @@ describe('createAppRuntime', () => {
       readerRuntimeFactory,
       providerRuntimeFactory,
       platformRuntimeDetector,
-      desktopProviderControlClientFactory,
+      nativeProviderControlClientFactory,
       nativeBookWorkflowBridgeFactory,
       nativeBookAnalysisWorkflowGatewayFactory,
       nativeTTSCacheGatewayFactory,
@@ -92,13 +92,13 @@ describe('createAppRuntime', () => {
     expect(readerRuntimeFactory).toHaveBeenCalledOnce();
     expect(providerRuntimeFactory).toHaveBeenCalledOnce();
     expect(platformRuntimeDetector).toHaveBeenCalledOnce();
-    expect(desktopProviderControlClientFactory).toHaveBeenCalledOnce();
+    expect(nativeProviderControlClientFactory).toHaveBeenCalledOnce();
     expect(runtime).toMatchObject({
       readerRuntime,
       providerRuntime,
       extensionRuntime,
       platformRuntime,
-      providerExecutionRuntime: 'desktop',
+      providerExecutionRuntime: 'native',
       providerControlClient: controlClient,
       bookAnalysisWorkflowGateway: nativeWorkflowGateway,
       ttsCacheGateway: nativeCacheGateway,
@@ -108,6 +108,19 @@ describe('createAppRuntime', () => {
     expect(nativeTTSCacheGatewayFactory).toHaveBeenCalledOnce();
     expect(runtime.defaultAIProvider).toBe(providerRuntime.getDefaultAIProvider());
     expect(runtime.defaultTTSProvider).toBe(providerRuntime.getDefaultTTSProvider());
+  });
+
+  it('keeps local Android secure providers independent from optional batch and cache adapters', () => {
+    const client = providerControlClient();
+    const runtime = createAppRuntime({
+      readerRuntimeFactory: () => createReaderRuntime({ mode: 'local', allowServerSync: false }),
+      platformRuntimeDetector: tauriMobileRuntime,
+      nativeProviderControlClientFactory: () => client,
+    });
+    expect(runtime.providerExecutionRuntime).toBe('native');
+    expect(runtime.providerControlClient).toBe(client);
+    expect(runtime.bookAnalysisWorkflowGateway).toBeUndefined();
+    expect(runtime.ttsCacheGateway).toBeUndefined();
   });
 
   it('prefers the connected server control client over the native client', () => {
@@ -123,15 +136,15 @@ describe('createAppRuntime', () => {
     const remoteProviderControlClientFactory = vi.fn(() => remoteControlClient);
     const remoteWorkflowGateway = workflowGateway();
     const remoteBookAnalysisWorkflowGatewayFactory = vi.fn(() => remoteWorkflowGateway);
-    const desktopProviderControlClientFactory = vi.fn(providerControlClient);
+    const nativeProviderControlClientFactory = vi.fn(providerControlClient);
     const nativeBookWorkflowBridgeFactory = vi.fn(() => ({}) as NativeBookWorkflowBridge);
 
     const runtime = createAppRuntime({
       readerRuntimeFactory: () => readerRuntime,
-      platformRuntimeDetector: tauriDesktopRuntime,
+      platformRuntimeDetector: tauriMobileRuntime,
       remoteProviderControlClientFactory,
       remoteBookAnalysisWorkflowGatewayFactory,
-      desktopProviderControlClientFactory,
+      nativeProviderControlClientFactory,
       nativeBookWorkflowBridgeFactory,
     });
 
@@ -140,7 +153,7 @@ describe('createAppRuntime', () => {
     expect(runtime.providerControlClient).toBe(remoteControlClient);
     expect(runtime.bookAnalysisWorkflowGateway).toBe(remoteWorkflowGateway);
     expect(remoteProviderControlClientFactory).toHaveBeenCalledWith(readerRuntime.syncApiClient);
-    expect(desktopProviderControlClientFactory).not.toHaveBeenCalled();
+    expect(nativeProviderControlClientFactory).not.toHaveBeenCalled();
     expect(nativeBookWorkflowBridgeFactory).not.toHaveBeenCalled();
     expect(remoteBookAnalysisWorkflowGatewayFactory).toHaveBeenCalledWith(readerRuntime.syncApiClient);
   });

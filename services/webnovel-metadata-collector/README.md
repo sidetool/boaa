@@ -6,10 +6,8 @@
 병렬로 실시간 조회한다. 인증 browser profile과 짧은 수명의 in-memory cover ref만 별도 보존한다.
 
 이 디렉터리는 BOAA 저장소에 포함되는 Python 수집기다. BOAA에서는 기본 비활성화된
-`웹소설 표지·작품 정보` 신뢰 익스텐션이 typed client와 broker를 거쳐 사용한다. Windows Desktop 설치본은
-수집기를 내장 sidecar로 묶어 익스텐션을 켤 때 자동 실행하고, 끄거나 앱을 종료할 때 함께 종료한다. 사용자가
-별도 프로그램을 열거나 API 주소를 입력할 필요가 없다. 일반 Web과 self-host 배포는 아직 이 서비스를 별도로
-실행하고 주소를 연결하는 companion 방식이다.
+`웹소설 표지·작품 정보` 신뢰 익스텐션이 typed client와 broker를 거쳐 사용한다.
+Docker로 운영할 때는 아래의 [내장 서비스 설정](#self-host-web-내장-서비스)으로 수집기를 연결한다.
 
 ## 실행
 
@@ -29,25 +27,6 @@ pip install -e ".[auth]"
 ```
 
 서버 실행 후 `http://127.0.0.1:8000`을 열면 검색 화면을 사용할 수 있다.
-
-## Desktop 내장 번들
-
-Windows Desktop 배포용 단일 실행 파일은 저장소 루트에서 다음 명령으로 만든다.
-
-```powershell
-pnpm collector:bundle
-```
-
-스크립트가 `.tmp/webnovel-metadata-collector-bundle-environment`에 전용 venv를 만들고 `pyproject.toml`과 Python
-identity fingerprint가 같으면 재사용한다. 전역 Python site-packages는 번들 대상이 아니다. `[auth,bundle]`
-의존성 설치, PyInstaller onefile/noconsole 생성, 실제 배포 환경 기준 license inventory와 license text 복사를
-한 명령에서 수행한다.
-
-생성물은 `src-tauri/collector-sidecar/webnovel-metadata-collector.exe`에 놓이며 Git에는 포함하지 않는다.
-같은 위치의 `python-license-inventory.json`과 `third_party/licenses/python/`도 생성물이며 37개 component의
-분류와 복사된 license file을 기록한다. 하나라도 분류되지 않거나 license file을 찾지 못하면 번들을 실패시킨다.
-Tauri production build는 `beforeBuildCommand`에서 같은 명령을 실행하고 해당 디렉터리를 app resource에 담는다.
-개발 Tauri는 별도 binary 대신 현재 Python으로 `app.sidecar`를 실행하므로 Python 의존성이 설치되어 있어야 한다.
 
 ## Self-host Web 내장 서비스
 
@@ -117,14 +96,8 @@ profile/cookie와 노벨피아 인증 정보는 private `metadata-collector-data
 입력·팝업·재시작 복구 검증을 실행한다. 루트의 `node scripts/performance/remote-auth-smoke.mjs`는 격리 Edge에서
 모바일 터치 포커스, 화면 크기 변경, 입력 재시도와 창 선택을 확인한다. 실제 계정이나 외부 사이트를 사용하지 않는다.
 
-Desktop host는 실행할 때마다 임의 loopback port와 256-bit session token을 만들고 다음 환경 변수를 sidecar에만
-전달한다.
-
-- `BOAA_COLLECTOR_SESSION_TOKEN`: 모든 non-OPTIONS 요청이 `X-Boaa-Collector-Token` header로 제시해야 하는 token
-- `BOAA_COLLECTOR_DATA_DIR`: 전용 인증 browser profile을 포함한 BOAA app-data 하위 디렉터리
-
-token을 설정하지 않은 수동 개발 실행은 기존 standalone Web 화면과 API를 그대로 제공한다. 내장 실행은
-loopback 이외 host를 거부하며 endpoint와 token을 UI나 영구 설정에 저장하지 않는다.
+독립 실행 시 `BOAA_COLLECTOR_SESSION_TOKEN`을 설정하면 OPTIONS를 제외한 요청에
+`X-Boaa-Collector-Token` 헤더가 필요하다. `BOAA_COLLECTOR_DATA_DIR`로 인증 프로필 등 서비스 데이터의 저장 경로를 정한다.
 
 `--no-access-log`는 개발 화면의 GET 검색어가 terminal 기록에 남지 않게 한다. BOAA 익스텐션의 작품 조회는
 POST batch 계약을 사용하지만, companion의 독립 검색 화면과 진단용 GET API를 직접 사용할 때는 reverse proxy와
@@ -217,7 +190,7 @@ GET /api/v1/covers/{cover_ref}
   실패한 upstream 요청을 뜻한다.
 - 이 경계는 BOAA의 후속 cover 후보 검증과 사용자 승인을 대체하지 않는다.
 
-Vite 등 로컬 개발 Web과 Tauri desktop에서 capability와 공개 검색을 호출할 수 있도록 `http(s)://localhost`,
+로컬 개발 웹에서 기능 확인과 공개 검색을 호출할 수 있도록 `http(s)://localhost`,
 `127.0.0.1`, `[::1]`의 임의 포트, `http(s)://tauri.localhost`와 `tauri://localhost` Origin만 CORS에 허용한다.
 자격 증명 CORS는 허용하지 않으며 서비스를 외부 네트워크에 공개하는 인증 수단으로 사용할 수 없다.
 
@@ -258,7 +231,7 @@ Vite 등 로컬 개발 Web과 Tauri desktop에서 capability와 공개 검색을
 
 웹 화면의 `인증 검색 설정`에서 일반 플랫폼은 다음 순서로 연결한다.
 
-1. `로그인 창 열기`를 누른다. Desktop은 일반 Chrome/Edge 전용 창을, auth self-host는 BOAA 안의 전용 Chromium
+1. `로그인 창 열기`를 누른다. 수집기를 단독으로 실행하면 Chrome/Edge 전용 창을, auth self-host는 BOAA 안의 전용 Chromium
    화면을 연다.
 2. 해당 플랫폼에서 사용자가 직접 로그인과 성인 인증을 마친다.
 3. 화면에서 `로그인 완료·사용`을 체크한다. 프로그램이 로그인 창 종료와 프로필 준비를 끝낸 뒤 검색 가능 상태를 표시한다.
@@ -268,7 +241,7 @@ Vite 등 로컬 개발 Web과 Tauri desktop에서 capability와 공개 검색을
 성인 모드 활성화 응답을 검증한 뒤 바로 사용 상태로 바꾼다. 이메일 계정은 만료 시 자동 재로그인하고, 수동 키는
 만료 사실을 명확히 반환한다.
 
-Desktop 인증 브라우저 프로필은 Windows의 `%LOCALAPPDATA%\WebNovelMetadataCollector\auth` 아래에 저장된다.
+Windows에서 수집기를 단독 실행할 때 기본 인증 브라우저 프로필은 `%LOCALAPPDATA%\WebNovelMetadataCollector\auth` 아래에 저장된다.
 로그인 단계는 Playwright가 제어하지 않는 일반 브라우저로 수행하고, 완료 뒤 인증 검색에서 같은 전용 프로필을
 사용한다. Self-host profile은 private `metadata-collector-data` volume에 저장되며 UI에는 bounded frame과 action만
 노출한다. `저장된 인증 세션 삭제`는 두 경로 모두 전용 profile과 플랫폼 사용 설정을 함께 제거한다. 인증 검색을

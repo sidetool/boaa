@@ -20,7 +20,7 @@ export interface NativeLabelMutationSagaResult {
 
 function requireSagaBridge(bridge: NativeBookWorkflowBridge) {
   if (!bridge.prepareLabelMutation || !bridge.finalizeLabelMutation) {
-    throw new Error('Native label mutation saga is unavailable in this desktop build');
+    throw new Error('Native label mutation saga is unavailable in this native build');
   }
   return {
     prepare: bridge.prepareLabelMutation.bind(bridge),

@@ -12,7 +12,7 @@ use super::state::{
     now_ms, PersistedWorkflow, PersistedWorkflowBatchUnitStatus, PersistedWorkflowCheckpoint,
     WorkflowJournalEvent, WorkflowRequeueReason,
 };
-use crate::ai::command_contract::DesktopStructuredJsonRequest;
+use crate::ai::command_contract::NativeStructuredJsonRequest;
 use crate::ai::command_contract::ProviderExecutionMetadata;
 use crate::native_identity::integrity_hash;
 use serde_json::Value;
@@ -27,7 +27,7 @@ pub(crate) struct NativeWorkflowJobClaim {
     pub(crate) workflow_id: String,
     pub(crate) job_id: String,
     pub(crate) fence: u64,
-    pub(crate) request: DesktopStructuredJsonRequest,
+    pub(crate) request: NativeStructuredJsonRequest,
     pub(crate) batch_unit_id: Option<String>,
 }
 

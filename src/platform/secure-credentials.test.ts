@@ -117,45 +117,25 @@ describe('AppCredentialStore', () => {
     expect(local.values.get(API_AUTH_TOKEN_STORAGE_KEY)).toBe('browser-token');
   });
 
-  it.each(['tauri-mobile', 'tauri-desktop'] as const)(
-    'stores Dropbox OAuth and the remembered vault passphrase in the %s native gateway',
-    async (runtimeKind) => {
-      const local = storage();
-      const native = nativeGateway();
-      const store = new AppCredentialStore({
-        runtime: runtime(runtimeKind),
-        storage: local,
-        nativeGateway: native.gateway,
-      });
-      const credential = JSON.stringify({ accessToken: 'access', refreshToken: 'refresh' });
-
-      await store.saveCloudVaultDropboxCredential(credential);
-      await store.saveCloudVaultPassphrase('remembered-passphrase');
-
-      expect(await store.getCloudVaultDropboxCredential()).toBe(credential);
-      expect(await store.getCloudVaultPassphrase()).toBe('remembered-passphrase');
-      expect(local.setItem).not.toHaveBeenCalled();
-      await store.deleteCloudVaultDropboxCredential();
-      await store.deleteCloudVaultPassphrase();
-      expect(await store.getCloudVaultDropboxCredential()).toBeUndefined();
-      expect(await store.getCloudVaultPassphrase()).toBeUndefined();
-    },
-  );
-
-  it('does not block desktop startup on an unused self-host token keyring read', async () => {
-    const local = storage({ [API_AUTH_TOKEN_STORAGE_KEY]: 'desktop-token' });
+  it('stores Dropbox OAuth and the remembered vault passphrase in the Android native gateway', async () => {
+    const local = storage();
     const native = nativeGateway();
     const store = new AppCredentialStore({
-      runtime: runtime('tauri-desktop'),
+      runtime: runtime('tauri-mobile'),
       storage: local,
       nativeGateway: native.gateway,
     });
+    const credential = JSON.stringify({ accessToken: 'access', refreshToken: 'refresh' });
 
-    await store.initialize();
+    await store.saveCloudVaultDropboxCredential(credential);
+    await store.saveCloudVaultPassphrase('remembered-passphrase');
 
-    expect(native.gateway.status).not.toHaveBeenCalled();
-    expect(native.gateway.set).not.toHaveBeenCalled();
-    expect(local.values.get(API_AUTH_TOKEN_STORAGE_KEY)).toBe('desktop-token');
-    expect(store.serverTokenForRequest()).toBe('desktop-token');
+    expect(await store.getCloudVaultDropboxCredential()).toBe(credential);
+    expect(await store.getCloudVaultPassphrase()).toBe('remembered-passphrase');
+    expect(local.setItem).not.toHaveBeenCalled();
+    await store.deleteCloudVaultDropboxCredential();
+    await store.deleteCloudVaultPassphrase();
+    expect(await store.getCloudVaultDropboxCredential()).toBeUndefined();
+    expect(await store.getCloudVaultPassphrase()).toBeUndefined();
   });
 });

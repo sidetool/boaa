@@ -2,7 +2,7 @@ use super::cache_contract::{
     NativeTTSCacheReadinessRequest, NativeTTSExpectedRender, NativeTTSRenderRequest,
     NativeTTSRenderSegmentAnchor, NativeTTSRenderSpec, MAX_READINESS_RENDERS,
 };
-use super::command_contract::DesktopTTSSynthesisRequest;
+use super::command_contract::NativeTTSSynthesisRequest;
 use crate::native_identity::{integrity_hash, persistent_id128, text_integrity_hash};
 use crate::provider_http::{clean_provider_options, ensure_non_secret_provider_options};
 use serde::Serialize;
@@ -481,7 +481,7 @@ fn normalize_anchor(
 
 fn cross_check_synthesis(
     spec: &NativeTTSRenderSpec,
-    synthesis: &DesktopTTSSynthesisRequest,
+    synthesis: &NativeTTSSynthesisRequest,
 ) -> Result<(), String> {
     let options = clean_provider_options(synthesis.provider_options.clone());
     let model_id = effective_provider_model(&spec.provider_id, synthesis.model_id.as_deref());
@@ -525,8 +525,8 @@ fn cross_check_synthesis(
 
 pub(super) fn normalize_synthesis_result(
     identity: &ValidatedRenderIdentity,
-    mut result: super::command_contract::DesktopTTSSynthesisResult,
-) -> Result<super::command_contract::DesktopTTSSynthesisResult, String> {
+    mut result: super::command_contract::NativeTTSSynthesisResult,
+) -> Result<super::command_contract::NativeTTSSynthesisResult, String> {
     let provider_id = result.provider_id.trim();
     let model_id = effective_provider_model(provider_id, result.model_id.as_deref());
     if provider_id != identity.render_spec.provider_id

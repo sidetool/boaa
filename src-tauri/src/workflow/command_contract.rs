@@ -1,4 +1,4 @@
-use crate::ai::command_contract::DesktopStructuredJsonRequest;
+use crate::ai::command_contract::NativeStructuredJsonRequest;
 use crate::ai::command_contract::ProviderExecutionMetadata;
 use crate::native_identity::integrity_hash;
 use crate::provider_http::ensure_non_secret_provider_options;
@@ -54,7 +54,7 @@ const CANONICAL_STAGES: [NativeWorkflowStage; 4] = [
 pub(crate) struct NativeBookWorkflowJobRequest {
     pub(crate) id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) request: Option<DesktopStructuredJsonRequest>,
+    pub(crate) request: Option<NativeStructuredJsonRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) job_type: Option<NativeWorkflowJobType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -301,7 +301,7 @@ fn validate_stage_jobs(stage: &NativeBookWorkflowStageRequest) -> Result<(), Str
     }
 }
 
-fn validate_provider_request(request: &DesktopStructuredJsonRequest) -> Result<(), String> {
+fn validate_provider_request(request: &NativeStructuredJsonRequest) -> Result<(), String> {
     request.validate()?;
     ensure_non_secret_provider_options(&request.provider_options)
 }
@@ -323,7 +323,7 @@ pub(super) fn validate_identifier(value: &str, label: &str) -> Result<(), String
 pub(super) struct NativeStructuredJsonBatchUnit {
     pub(super) id: String,
     pub(super) packet_fingerprint: String,
-    pub(super) request: DesktopStructuredJsonRequest,
+    pub(super) request: NativeStructuredJsonRequest,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -366,7 +366,7 @@ pub(crate) struct NativeBookWorkflowMaterializeRequest {
     pub(crate) workflow_id: String,
     pub(crate) job_id: String,
     pub(crate) expected_fence: u64,
-    pub(crate) request: Option<DesktopStructuredJsonRequest>,
+    pub(crate) request: Option<NativeStructuredJsonRequest>,
     pub(super) batch: Option<NativeStructuredJsonBatch>,
 }
 
@@ -401,7 +401,7 @@ impl<'de> Deserialize<'de> for NativeBookWorkflowMaterializeRequest {
             job_id: String,
             expected_fence: u64,
             #[serde(default)]
-            request: MaterializationField<DesktopStructuredJsonRequest>,
+            request: MaterializationField<NativeStructuredJsonRequest>,
             #[serde(default)]
             batch: MaterializationField<NativeStructuredJsonBatch>,
         }
@@ -817,7 +817,7 @@ mod tests {
         assert!(value["stages"][0]["jobs"][0].get("request").is_none());
 
         let mut secret = request();
-        secret.stages[0].jobs[0].request = Some(DesktopStructuredJsonRequest {
+        secret.stages[0].jobs[0].request = Some(NativeStructuredJsonRequest {
             provider_id: "openai".to_string(),
             model_id: "gpt-5-mini".to_string(),
             prompt: "Return JSON.".to_string(),

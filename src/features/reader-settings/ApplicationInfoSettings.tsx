@@ -9,7 +9,6 @@ import {
   HardDriveDownload,
   Headphones,
   Images,
-  Laptop,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
@@ -52,7 +51,6 @@ interface ApplicationInfoSettingsProps {
 
 const runtimeLabels: Record<PlatformRuntimeKind, string> = {
   browser: '웹 브라우저',
-  'tauri-desktop': '데스크톱 앱',
   'tauri-mobile': '모바일 앱',
 };
 
@@ -65,7 +63,7 @@ function providerRuntimeLabel(runtime: ProviderExecutionRuntimeKind): string {
   switch (runtime) {
     case 'server':
       return '연결된 서버 작업자 사용';
-    case 'desktop':
+    case 'native':
       return '기기 보안 연결 사용';
     default:
       return '시스템 음성 전용 · 서버 연결 가능';
@@ -78,23 +76,15 @@ export function ApplicationInfoSettings(props: ApplicationInfoSettingsProps) {
   const StoragePanel = product?.StoragePanel;
   const currentPlayback = isAndroid
     ? '백그라운드 재생 · 알림/잠금 화면 · 오디오 포커스'
-    : props.platformRuntime.kind === 'tauri-desktop'
-      ? '전역 미니 플레이어 · 미디어 키(WebView 지원 범위)'
-      : mediaSessionAvailable
-        ? '전역 미니 플레이어 · 브라우저 미디어 키'
-        : '전역 미니 플레이어 · 미디어 키 미지원';
+    : mediaSessionAvailable
+      ? '전역 미니 플레이어 · 브라우저 미디어 키'
+      : '전역 미니 플레이어 · 미디어 키 미지원';
   const currentOffline = isAndroid
     ? '네이티브 캐시 · WorkManager 실패 복구'
-    : props.platformRuntime.kind === 'tauri-desktop'
-      ? '네이티브 TTS 캐시 · 중단 항목 복구'
-      : product
-        ? '저장한 작품 읽기 · 음성별 오프라인 지원 차이'
-        : '서버 TTS 연결 시 브라우저 오디오 캐시';
-  const currentFiles = isAndroid
-    ? 'Android 문서 선택기(SAF)'
-    : props.platformRuntime.kind === 'tauri-desktop'
-      ? '네이티브 파일 열기 · 저장'
-      : '브라우저 파일 선택 · 내보내기';
+    : product
+      ? '저장한 작품 읽기 · 음성별 오프라인 지원 차이'
+      : '서버 TTS 연결 시 브라우저 오디오 캐시';
+  const currentFiles = isAndroid ? 'Android 문서 선택기(SAF)' : '브라우저 파일 선택 · 내보내기';
 
   return (
     <div className="application-info-settings">
@@ -116,8 +106,6 @@ export function ApplicationInfoSettings(props: ApplicationInfoSettingsProps) {
           <div>
             {props.platformRuntime.kind === 'browser' ? (
               <Globe2 size={18} aria-hidden="true" />
-            ) : props.platformRuntime.kind === 'tauri-desktop' ? (
-              <Laptop size={18} aria-hidden="true" />
             ) : (
               <Smartphone size={18} aria-hidden="true" />
             )}

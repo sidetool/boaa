@@ -24,6 +24,14 @@ export const PUBLIC_FORBIDDEN_PREFIXES = [
   'docs/extensions/proposals/',
   'prototypes/ui-next/',
   'src-tauri/target/',
+  // The Windows application and its release tools are maintained separately.
+  '.github/workflows/desktop-',
+  'scripts/desktop/',
+  'src-tauri/src/desktop_',
+  'src-tauri/src/portable',
+  'src-tauri/src/embedded_server.rs',
+  'src-tauri/tauri.windows.',
+  'third_party/windows-',
 ];
 
 const privateDevelopmentFiles = new Set([
@@ -107,16 +115,13 @@ export const PUBLIC_REQUIRED_PRODUCT_SOURCES = [
   'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar',
   'src-tauri/gen/android/app/src/main/AndroidManifest.xml',
   'scripts/build-android-arm64-debug.mjs',
-  'scripts/build-webnovel-metadata-collector-sidecar.mjs',
   'scripts/generate-brand-assets.mjs',
-  'scripts/generate-webnovel-metadata-collector-license-inventory.py',
   'scripts/public-release-boundary.mjs',
   'scripts/plugins/build-product-runtime.mjs',
   'scripts/sync-tauri-android-document-io-plugin.mjs',
   'scripts/sync-tauri-android-provider-secret-plugin.mjs',
   'scripts/verify-mobile-readiness.mjs',
   'services/webnovel-metadata-collector/pyproject.toml',
-  'services/webnovel-metadata-collector/app/sidecar.py',
   'LICENSE',
   'THIRD_PARTY_NOTICES.md',
 ];

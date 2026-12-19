@@ -34,14 +34,13 @@ const ARCHIVE_PARTS = [
 
 function runtimeName(runtime: PlatformRuntimeInfo, android: boolean) {
   if (android) return 'Android 앱';
-  if (runtime.kind === 'tauri-desktop') return '데스크톱 앱';
   if (runtime.kind === 'tauri-mobile') return '모바일 앱';
   return '웹 브라우저';
 }
 
 function voiceRuntime(kind: ProviderExecutionRuntimeKind) {
   if (kind === 'server') return '서버 작업자로 처리';
-  if (kind === 'desktop') return '기기 보안 연결로 처리';
+  if (kind === 'native') return '기기 보안 연결로 처리';
   return '시스템 음성만, 서버를 연결하면 더 쓸 수 있어요';
 }
 
@@ -65,22 +64,17 @@ export function AppInfoPage(props: {
   const { webAccessUrl, isAndroid, mediaSessionAvailable } = useApplicationInfoSettingsModel(props.platformRuntime);
   const product = useOptionalAppRuntime()?.product;
   const StoragePanel = product?.StoragePanel;
-  const desktop = props.platformRuntime.kind === 'tauri-desktop';
   const playback = isAndroid
     ? '백그라운드 재생, 알림·잠금 화면 조작'
-    : desktop
-      ? '미니 플레이어, 미디어 키'
-      : mediaSessionAvailable
-        ? '미니 플레이어, 브라우저 미디어 키'
-        : '미니 플레이어 (미디어 키는 안 돼요)';
+    : mediaSessionAvailable
+      ? '미니 플레이어, 브라우저 미디어 키'
+      : '미니 플레이어 (미디어 키는 안 돼요)';
   const offline = isAndroid
     ? '기기에 저장, 끊긴 작업 이어서 받기'
-    : desktop
-      ? '음성 저장, 끊긴 항목 이어서 받기'
-      : product
-        ? '저장한 작품은 오프라인으로 읽기'
-        : '서버 음성을 이 브라우저에 저장';
-  const files = isAndroid ? 'Android 파일 선택' : desktop ? '기기 파일 열기·저장' : '브라우저 파일 선택·내보내기';
+    : product
+      ? '저장한 작품은 오프라인으로 읽기'
+      : '서버 음성을 이 브라우저에 저장';
+  const files = isAndroid ? 'Android 파일 선택' : '브라우저 파일 선택·내보내기';
 
   return (
     <>
